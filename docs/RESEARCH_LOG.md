@@ -5,6 +5,36 @@
 
 ---
 
+## 2026-07-19: 先行研究(Song et al.)との照合 — ドメイン構造は本研究の独自拡張と確認
+
+先行研究の正体を確定: **Xiangchen Song et al. "LLM Interpretability with Identifiable
+Temporal-Instantaneous Representation" (arXiv:2509.23323)**、コードは
+[xiangchensong/temp-inst-sae](https://github.com/xiangchensong/temp-inst-sae)。
+本リポジトリはこのコードのフォークで、`synthetic/legacy/complete-3.py`・`scratch.py`・
+`utils.py`・`examples/` は import パスと MPS 対応以外**原論文コードとバイト同一**。
+
+照合で確定した重要事実:
+
+1. **原論文の合成実験にはドメイン変数 u が存在しない**。ノイズは laplace(0, scale) 固定
+   (平均0・単一スケール)で、同定は**非ガウス性(原論文 A4)ベース・線形観測**。
+   ドメイン構造(num_domains, domain_mu, domain_scale)と GCL は本研究が非線形拡張の
+   ために独自に追加したもの。したがってドメイン設計の変更は原論文の結果との比較可能性を
+   一切損なわない(比較対象がそもそも存在しない)。原論文プロトコルの再現は
+   `legacy/complete-3.py` が担っており未改変。
+2. **用語の誤り: コード中の「A3条件 (num_domains ≥ h_dim*k+1)」は原論文の A3 ではない**。
+   原論文の仮定は A1: ノイズ iid・成分独立 / A2: ランク条件(A のフル列ランク等)/
+   A3: VAR 安定性(根が単位円内)/ A4: 非ガウス性 / A5(Corollary 1): アンカー
+   (列サポートの一意性)。「2n+1 個のドメイン」は Hyvärinen 系 GCL(補助変数つき
+   非線形ICA)の sufficient variability 条件由来で、本研究が持ち込んだもの。
+   ドキュメント・コードコメントの「A3」表記は「SV条件(sufficient variability)」等に
+   要改称(論文執筆時の混乱防止)。
+3. 診断1の「per-dim 化が必要」という結論は GCL 文献の標準的要請
+   (十分統計量の変動行列のフルランク性は成分ごとに異なる変動を要求)と整合。
+   共有 mu/scale では変動行列がランク不足になるという理解で正しい。
+4. 原論文も h_0 ~ U(0,1)・length=1 だが、線形・非ガウス性ルートの同定なので
+   B の識別が回帰信号に依存する度合いが異なる。本研究のドメイン平均シフト
+   (mu_range 5.0)がこの弱い h_0 信号を圧倒した、という診断1の構図とも整合。
+
 ## 2026-07-19: Phase A 診断1(オラクル診断)— 未収束の根本原因はデータ生成設計
 
 `test6_oracle_causal_gcl.py` を新設。エンコーダを除外し真の h を `estimate_prior`
