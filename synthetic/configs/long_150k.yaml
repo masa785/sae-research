@@ -1,0 +1,16 @@
+# 長時間学習設定: v4 コメントの推奨 (50k で MCC 未収束のため 150k へ延長)
+# それ以外は default.yaml と同一。ウォームアップ終了時期も比例して延長する。
+
+total_steps: 150000
+
+warmup_start:
+  gcl: 5000
+  notears: 5000
+  anchor_M: 10000
+  anchor_B: 10000
+
+warmup_end:
+  gcl: 20000
+  notears: 20000
+  anchor_M: 30000
+  anchor_B: 30000
