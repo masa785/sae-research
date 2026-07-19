@@ -26,7 +26,20 @@ def generate_synthetic_data(
     num_domains: int = 8,
     nonlinear_scale: float = 0.25,
     domain_mu_range: float = 0.05,
+    domain_mu: np.ndarray | None = None,
+    domain_scale: np.ndarray | None = None,
+    h0_scale: float = 1.0,
 ):
+    """domain_mu / domain_scale に (num_domains, h_dim) 行列を渡すと、
+    ドメインパラメータを成分ごとに変えられる(A3ランク条件の検証用)。
+    None の場合は従来通り「全成分で同一の mu/scale」(linspace を複製)。
+    注意: 従来のデフォルト動作は全成分共有のため、ドメイン間変動が
+    実質2次元となり A3 のランク条件を満たさない疑いがある(test6 参照)。
+
+    h0_scale: h_0 ~ Uniform(0, h0_scale)。デフォルト1.0は従来挙動。
+    Var(h_0)=h0_scale^2/12 が B・h_0 項の信号強度を決めるため、
+    ノイズスケールに対して小さすぎると B が識別できない(test6 参照)。
+    """
     h_dim = B.shape[1]
     z_dim = U.shape[0]
 
@@ -37,12 +50,20 @@ def generate_synthetic_data(
             f"(rank = h_dim*k+1 = {required_domains}) を満たしていません。"
         )
 
-    domain_mu = np.linspace(-domain_mu_range, domain_mu_range, num_domains).reshape(num_domains, 1)
-    domain_mu = np.repeat(domain_mu, h_dim, axis=1).astype(np.float32)
-    domain_scale = np.linspace(0.6, 1.4, num_domains).reshape(num_domains, 1)
-    domain_scale = np.repeat(domain_scale, h_dim, axis=1).astype(np.float32)
+    if domain_mu is None:
+        domain_mu = np.linspace(-domain_mu_range, domain_mu_range, num_domains).reshape(num_domains, 1)
+        domain_mu = np.repeat(domain_mu, h_dim, axis=1).astype(np.float32)
+    else:
+        domain_mu = np.asarray(domain_mu, dtype=np.float32)
+        assert domain_mu.shape == (num_domains, h_dim)
+    if domain_scale is None:
+        domain_scale = np.linspace(0.6, 1.4, num_domains).reshape(num_domains, 1)
+        domain_scale = np.repeat(domain_scale, h_dim, axis=1).astype(np.float32)
+    else:
+        domain_scale = np.asarray(domain_scale, dtype=np.float32)
+        assert domain_scale.shape == (num_domains, h_dim)
 
-    h_0 = np.random.uniform(0, 1, (num_samples, h_dim)).astype(np.float32)
+    h_0 = np.random.uniform(0, h0_scale, (num_samples, h_dim)).astype(np.float32)
     H = [h_0]
     U_labels = []
 
