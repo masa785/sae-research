@@ -56,20 +56,28 @@ VARIANT_COEFF_OVERRIDES = {
     # 真の M にゼロ列があると anchor_support_loss(各列に margin 以上の
     # 排他的エントリを強制)が偽エントリを作る疑いの検証用
     "no_anchor": {"anchor_M": 0.0},
+    # GCL の寄与の帰属確認用(anchor off のうえで GCL の有無を比較)
+    "no_anchor_no_gcl": {"anchor_M": 0.0, "gcl": 0.0},
 }
 
-# "<name>_perdim" は同じ係数のまま、ドメインパラメータ (mu, scale) を
-# 成分ごとに独立に変える(A3ランク条件を満たすデータ生成)。
-# デフォルト生成は全成分で mu/scale を共有しており、ドメイン間変動が
-# 実質2次元 → A3 の rank=2*h_dim+1 を満たさない疑いがあるため、その検証用。
+# データ生成モード(サフィックスで指定):
+#   (なし)       : 従来デフォルト(mu/scale とも全成分共有 linspace)
+#   _perdim      : mu, scale とも成分ごとに独立な一様乱数(SV条件を満たす)
+#   _scaleonly   : mu=0 固定、scale のみ成分ごとに独立(原論文プロトコル最小差分。
+#                  原論文のノイズは laplace(0, scale) で平均0のため、mu=0 の
+#                  スケール変調が原論文設定と最も整合する)
 
 
 def parse_variant(variant: str):
-    per_dim = variant.endswith("_perdim")
-    base = variant[: -len("_perdim")] if per_dim else variant
+    if variant.endswith("_perdim"):
+        base, mode = variant[: -len("_perdim")], "perdim"
+    elif variant.endswith("_scaleonly"):
+        base, mode = variant[: -len("_scaleonly")], "scaleonly"
+    else:
+        base, mode = variant, "shared"
     if base not in VARIANT_COEFF_OVERRIDES:
         raise ValueError(f"Unknown variant: {variant}")
-    return base, per_dim
+    return base, mode
 
 
 def eps_recovery_corr(eps_hat: np.ndarray, eps_true: np.ndarray) -> float:
@@ -82,8 +90,11 @@ def eps_recovery_corr(eps_hat: np.ndarray, eps_true: np.ndarray) -> float:
 
 
 def run_variant(variant: str, cfg: GCLSAEConfig, total_steps: int, log_interval: int,
-                h0_scale: float = 1.0):
-    base, per_dim = parse_variant(variant)
+                h0_scale: float = 1.0, length: int = 1):
+    """length > 1 の場合、最後の2時刻 (h_{L-1}, h_L) を estimate_prior に与える。
+    h_0 ~ U(0,1) は分散が小さく B の識別信号が弱いが、1ステップ以上遷移した
+    h はノイズ駆動で分散が大きい(burn-in)。原論文の長系列設定に忠実な B 対策。"""
+    base, mode = parse_variant(variant)
 
     # 全バリアントで同一の初期化・データ列にするため、バリアント開始ごとに再シード
     set_seed(cfg.seed)
@@ -93,10 +104,15 @@ def run_variant(variant: str, cfg: GCLSAEConfig, total_steps: int, log_interval:
     A = special_ortho_group.rvs(3).astype(np.float32)
     U = generate_orthonormal_U(cfg.z_dim, cfg.h_dim)
 
-    if per_dim:
+    if mode == "perdim":
         domain_mu = np.random.uniform(
             -cfg.domain_mu_range, cfg.domain_mu_range, (cfg.num_domains, cfg.h_dim)
         ).astype(np.float32)
+        domain_scale = np.random.uniform(
+            0.6, 1.4, (cfg.num_domains, cfg.h_dim)
+        ).astype(np.float32)
+    elif mode == "scaleonly":
+        domain_mu = np.zeros((cfg.num_domains, cfg.h_dim), dtype=np.float32)
         domain_scale = np.random.uniform(
             0.6, 1.4, (cfg.num_domains, cfg.h_dim)
         ).astype(np.float32)
@@ -123,12 +139,13 @@ def run_variant(variant: str, cfg: GCLSAEConfig, total_steps: int, log_interval:
         for step in range(total_steps):
             batch = generate_synthetic_data(
                 B=B, M=M, A=A, U=U, num_samples=cfg.batch_size,
-                noise_type=cfg.noise_type, noise_scale=cfg.noise_scale, length=cfg.length,
+                noise_type=cfg.noise_type, noise_scale=cfg.noise_scale, length=length,
                 num_domains=cfg.num_domains, nonlinear_scale=cfg.nonlinear_scale,
                 domain_mu_range=cfg.domain_mu_range,
                 domain_mu=domain_mu, domain_scale=domain_scale, h0_scale=h0_scale,
             )
-            h_true = torch.tensor(batch["H"], dtype=torch.float32)
+            # u/eps は最終時刻のものが返るため、最後の2時刻とペアが揃う
+            h_true = torch.tensor(batch["H"][:, -2:, :], dtype=torch.float32)
             u = torch.tensor(batch["u"], dtype=torch.long)
 
             optimizer.zero_grad()
@@ -177,12 +194,12 @@ def run_variant(variant: str, cfg: GCLSAEConfig, total_steps: int, log_interval:
     with torch.no_grad():
         eval_batch = generate_synthetic_data(
             B=B, M=M, A=A, U=U, num_samples=5000,
-            noise_type=cfg.noise_type, noise_scale=cfg.noise_scale, length=cfg.length,
+            noise_type=cfg.noise_type, noise_scale=cfg.noise_scale, length=length,
             num_domains=cfg.num_domains, nonlinear_scale=cfg.nonlinear_scale,
             domain_mu_range=cfg.domain_mu_range,
             domain_mu=domain_mu, domain_scale=domain_scale, h0_scale=h0_scale,
         )
-        h_eval = torch.tensor(eval_batch["H"], dtype=torch.float32)
+        h_eval = torch.tensor(eval_batch["H"][:, -2:, :], dtype=torch.float32)
         eps_hat_eval = model.estimate_prior(h_eval).numpy()
         corr_matrix = np.corrcoef(eps_hat_eval.T)
         h_dim = cfg.h_dim
@@ -221,6 +238,8 @@ def main():
                         help="domain_mu_range の上書き(ノイズが B 信号を圧倒する仮説の検証用)")
     parser.add_argument("--h0-scale", type=float, default=1.0,
                         help="h_0 ~ U(0, h0_scale)。分散を上げて B の識別信号を強める検証用")
+    parser.add_argument("--length", type=int, default=1,
+                        help="系列長。>1 で burn-in 後の最終2時刻を学習に使う(原論文の長系列設定に忠実な B 対策)")
     parser.add_argument("--variants", type=str,
                         default="full,no_kl,no_gcl,full_perdim,no_kl_perdim")
     args = parser.parse_args()
@@ -252,7 +271,7 @@ def main():
     for variant in variants:
         print(f"\n--- variant: {variant} ---")
         r = run_variant(variant, cfg, args.total_steps, args.log_interval,
-                        h0_scale=args.h0_scale)
+                        h0_scale=args.h0_scale, length=args.length)
         results.append(r)
         print(f"  B_err={r['B_err']:.4f}  M_err={r['M_err']:.4f}  "
               f"eps_corr={r['eps_corr']:.4f}  独立性={r['eps_independence_off_diag_corr']:.4f}")
