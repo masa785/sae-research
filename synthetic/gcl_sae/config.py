@@ -9,6 +9,31 @@ from dataclasses import dataclass, field, asdict, fields
 import yaml
 
 
+class _StrictLoader(yaml.SafeLoader):
+    """重複キーを黙って後勝ちにせずエラーにする YAML ローダ。
+
+    素の safe_load は同じキーが2度現れると後者で上書きする。既存 config に
+    `target_coeffs:` ブロックを追記して派生 config を作ると、ブロックごと
+    差し替わって anchor 係数などが黙ってデフォルトに戻る事故が起きた
+    (2026-07-21)。設定の取り違えは実験結果の解釈を丸ごと壊すので落とす。
+    """
+
+
+def _no_duplicate_keys(loader, node, deep=False):
+    seen = set()
+    for key_node, _ in node.value:
+        key = loader.construct_object(key_node, deep=deep)
+        if key in seen:
+            raise ValueError(f"YAML に重複キーがあります: {key!r} ({node.start_mark})")
+        seen.add(key)
+    return yaml.SafeLoader.construct_mapping(loader, node, deep=deep)
+
+
+_StrictLoader.add_constructor(
+    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _no_duplicate_keys
+)
+
+
 def _default_target_coeffs():
     return {
         "kl_div": 0.1,       # 1.0 -> 0.1 (ドメイン依存平均との衝突緩和、v1から継続)
@@ -120,7 +145,7 @@ class GCLSAEConfig:
     @classmethod
     def from_yaml(cls, path: str) -> "GCLSAEConfig":
         with open(path) as f:
-            raw = yaml.safe_load(f) or {}
+            raw = yaml.load(f, _StrictLoader) or {}
         return cls.from_dict(raw)
 
     @classmethod
