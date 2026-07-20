@@ -40,7 +40,7 @@ from scipy.stats import special_ortho_group
 from tqdm import tqdm
 
 from gcl_sae.config import GCLSAEConfig
-from gcl_sae.data import generate_orthonormal_U, generate_synthetic_data
+from gcl_sae.data import generate_orthonormal_U, generate_synthetic_data, make_true_matrices
 from gcl_sae.losses import (
     anchor_support_loss,
     diagonal_persistence_loss,
@@ -99,8 +99,7 @@ def run_variant(variant: str, cfg: GCLSAEConfig, total_steps: int, log_interval:
     # 全バリアントで同一の初期化・データ列にするため、バリアント開始ごとに再シード
     set_seed(cfg.seed)
 
-    B = np.array([[0.4, 0.6, 0], [0, 1, 0], [0, 0, 1]], dtype=np.float32)
-    M = np.array([[0, 0, 0], [cfg.w_inst, 0, 0], [0, cfg.w_inst, 0]], dtype=np.float32)
+    B, M = make_true_matrices(cfg.true_matrix_variant, w_inst=cfg.w_inst)
     A = special_ortho_group.rvs(3).astype(np.float32)
     U = generate_orthonormal_U(cfg.z_dim, cfg.h_dim)
 
@@ -128,10 +127,9 @@ def run_variant(variant: str, cfg: GCLSAEConfig, total_steps: int, log_interval:
     model = OvercompleteTemporalCausalGCLSAE(
         x_dim=cfg.x_dim, h_dim=cfg.h_dim, z_dim=cfg.z_dim, U=U,
         num_domains=cfg.num_domains, hidden_dim=cfg.hidden_dim, topk=cfg.topk,
-        M_mask=cfg.M_mask, M_scale=cfg.M_scale,
+        M_mask=cfg.M_mask, M_scale=cfg.M_scale, gcl_score_form=cfg.gcl_score_form,
     )
-    trainable = [model.B, model.M,
-                 *model.u_embedding.parameters(), *model.gcl_param_net.parameters()]
+    trainable = [model.B, model.M, *model.gcl_parameters()]
     optimizer = torch.optim.Adam(trainable, lr=cfg.lr, weight_decay=cfg.wd)
 
     history = []

@@ -19,6 +19,23 @@ metrics.json / 図 / model.pt)と wandb project `overcomplete-temporal-causal-gc
 
 ## 重要な知見(コード変更時に壊さないこと)
 
+- **論文プロトコルは `configs/paper_min_delta.yaml`**(scaleonly・length=5 burn-in・
+  gcl_score_form: k1・anchor 係数0)。理論改訂(2026-07-19)と厳密に整合する唯一の設定。
+- **`gcl_score_form: "k1"` が理論形**(r = Σλ_i(u)|ε_i| + β(u) + α(ε))。"v4" は旧形で
+  最適logitを表現できないが、default.yaml の再現用に残す。k1 用の追加モジュールは
+  `gcl_score_form=="k1"` のときのみ構築される(v4 パスの乱数消費順序を壊さないため。
+  この条件分岐を外さないこと)。
+- **原論文の真値 (M,B) は A8(構造最小性)に違反する**(M32 が B に吸収可能で
+  サポート総数同数)。論文プロトコルは `true_matrix_variant: "a8_fixed"`
+  (B の 0.6 エッジを h3→h1 に移動、A8 成立検証済み)を使う。"paper" は v4 再現用。
+  train.py 起動時に A8 / SV チェックが走り metrics.json に記録される。
+
+- **GCL 係数は 0 の期間を作ってはいけない**(2026-07-21)。warmup で係数 0 の間、GCL
+  スコアラーには weight_decay の勾配しか流れずパラメータが 0 に潰れ、`u_embedding=0` だと
+  正例と負例のスコア経路が同一になって勾配が完全に打ち消すゼロ勾配停留点に固着する。
+  一度落ちると係数を上げても回復しない。`paper_min_delta.yaml` は warmup を撤廃済み。
+  **`gcl_loss` が ln(4)=1.3863 に張り付いていたら GCL は完全未学習**。実験のたび確認する
+  (1.32〜1.36 程度なら学習しており、寄与も出る)。
 - **LiNGAM は h_hat に適用する。eps_hat には適用しない**(A1条件により eps は独立ノイズで因果構造を含まない。`test1_oracle_lingam.py` で確認済み)。
 - **`domain_mu_range: 5.0`(configs/default.yaml)は構造復元には有害と判明**(2026-07-19 診断1)。判別器損失は下がるがノイズが力学信号を圧倒する。1.0 前後が良い。default.yaml は v4 再現用としてそのまま残しており、再設計 config は Phase A タスク1で作る。
 - **現行のデータ生成デフォルトには設計欠陥がある**(全成分共有ドメインパラメータ= A3ランク違反、h_0 の分散不足= B 識別不能)。`generate_synthetic_data` の `domain_mu`/`domain_scale`/`h0_scale` 引数で回避可能。詳細は `../docs/RESEARCH_LOG.md` の 2026-07-19 診断1 エントリ。

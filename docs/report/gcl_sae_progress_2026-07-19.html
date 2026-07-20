@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GCL-SAE 研究進捗レポート (2026-07-19)</title>
+<style>
+  :root {
+    --text: #1a1a2e;
+    --bg: #ffffff;
+    --accent: #2456a6;
+    --accent-light: #eaf1fb;
+    --warn-bg: #fdf3e7;
+    --warn-border: #d9822b;
+    --ok-bg: #edf7ee;
+    --ok-border: #3d8b40;
+    --bad-bg: #fbeeee;
+    --bad-border: #b3403a;
+    --border: #d5d9e0;
+    --muted: #5a6272;
+    --code-bg: #f4f5f7;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+    color: var(--text); background: var(--bg);
+    max-width: 960px; margin: 0 auto; padding: 2rem 1.5rem 6rem;
+    line-height: 1.85; font-size: 15.5px;
+  }
+  h1 { font-size: 1.7rem; border-bottom: 3px solid var(--accent); padding-bottom: .5rem; line-height: 1.4; }
+  h2 { font-size: 1.3rem; margin-top: 3rem; border-left: 6px solid var(--accent); padding-left: .6rem; }
+  h3 { font-size: 1.08rem; margin-top: 2rem; color: var(--accent); }
+  .meta { color: var(--muted); font-size: .9rem; margin-bottom: 2rem; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: .92rem; }
+  th, td { border: 1px solid var(--border); padding: .45rem .7rem; text-align: left; vertical-align: top; }
+  th { background: var(--accent-light); font-weight: 600; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .table-wrap { overflow-x: auto; }
+  code { background: var(--code-bg); padding: .1rem .35rem; border-radius: 4px; font-size: .88em; }
+  .callout { border-radius: 8px; padding: .9rem 1.1rem; margin: 1.2rem 0; }
+  .callout.key { background: var(--ok-bg); border-left: 5px solid var(--ok-border); }
+  .callout.warn { background: var(--warn-bg); border-left: 5px solid var(--warn-border); }
+  .callout.bad { background: var(--bad-bg); border-left: 5px solid var(--bad-border); }
+  .callout .label { font-weight: 700; display: block; margin-bottom: .3rem; }
+  .ok { color: var(--ok-border); font-weight: 700; }
+  .ng { color: var(--bad-border); font-weight: 700; }
+  .muted { color: var(--muted); }
+  .formula { background: var(--code-bg); border-radius: 6px; padding: .7rem 1rem; margin: .8rem 0;
+             font-family: "STIX Two Math", "Cambria Math", Georgia, serif; font-size: 1.02rem; overflow-x: auto; }
+  .pipeline { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: 1rem 0; }
+  .pipeline .box { background: var(--accent-light); border: 1.5px solid var(--accent);
+                   border-radius: 8px; padding: .35rem .8rem; font-size: .88rem; text-align: center; }
+  .pipeline .arrow { color: var(--accent); font-weight: 700; }
+  .toc { background: var(--code-bg); border-radius: 8px; padding: 1rem 1.5rem; }
+  .toc ol { margin: .3rem 0; padding-left: 1.4rem; }
+  .toc a { color: var(--accent); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+  ol.findings > li { margin-bottom: 1rem; }
+  .small { font-size: .85rem; }
+  sub, sup { font-size: .72em; }
+</style>
+</head>
+<body>
+
+<h1>GCL-SAE 研究進捗レポート<br><span style="font-size:.75em; font-weight:500;">— 合成データ実験と同定可能性理論の現在地 —</span></h1>
+<div class="meta">
+  2026-07-19 時点 / 対象読者: 研究室メンバー(本テーマの前提知識なしでも読めるよう背景から記載)<br>
+  一次資料: <code>docs/RESEARCH_LOG.md</code>(確定版ログ) / <code>docs/RESEARCH_PLAN.md</code> / <code>docs/papers/</code>(理論文書) / <code>results/synthetic/</code>(実験結果)
+</div>
+
+<div class="toc">
+<strong>目次</strong>
+<ol>
+  <li><a href="#sec1">研究の目的と全体像</a></li>
+  <li><a href="#sec2">提案手法の骨子</a></li>
+  <li><a href="#sec3">実験の歩み(タイムライン)</a></li>
+  <li><a href="#sec4">診断実験の詳細と結果</a></li>
+  <li><a href="#sec5">理論の全面改訂(2026-07-19)</a></li>
+  <li><a href="#sec6">重要発見: 真値行列の A8 違反と M↔B 縮約不定性</a></li>
+  <li><a href="#sec7">最新結果: 新プロトコルのオラクル検証</a></li>
+  <li><a href="#sec8">知見の総括(論文執筆に効く順)</a></li>
+  <li><a href="#sec9">今後の計画</a></li>
+  <li><a href="#sec10">ファイル・結果の所在</a></li>
+</ol>
+</div>
+
+<!-- ================================================== -->
+<h2 id="sec1">1. 研究の目的と全体像</h2>
+
+<p>
+本研究のテーマは <strong>GCL-SAE</strong>: Sparse Autoencoder (SAE) による LLM 内部表現の分解と、
+因果表現学習 (CRL) による特徴間の因果構造推定を統合した手法である。
+先行研究 <strong>Song et al. (NeurIPS 2025, arXiv:2509.23323)</strong> は「LLM の活性化から
+時間遅延因果+瞬間因果を持つ潜在表現を同定できる」ことを<strong>線形</strong>の枠組みで示した。
+本研究はこれを<strong>非線形エンコーダ・デコーダ</strong>に拡張し、
+非線形でも同定可能性(=学習した表現が真の潜在構造と一致する理論保証)が成り立つことを
+理論と合成データ実験の両面で示すことを目指す。ゴールは国際会議
+(ICLR / AISTATS / ICML クラス)への投稿。
+</p>
+
+<p>非線形化の鍵は <strong>GCL (Generalized Contrastive Learning; Hyvärinen, Sasaki &amp; Turner, AISTATS 2019)</strong>。
+補助変数(ドメイン等)によるノイズ分布の変調を利用して、非線形混合の下でも潜在変数を
+同定する非線形 ICA の枠組みであり、これを時系列因果モデルの外生ノイズ空間に適用する。</p>
+
+<p><strong>実験戦略は二段構え</strong>: (Phase A–B) 合成データで同定可能性を検証 →
+(Phase C) 実 LLM (pythia-160m 等) の活性化に適用して実用性を示す。現在は Phase A の終盤。</p>
+
+<!-- ================================================== -->
+<h2 id="sec2">2. 提案手法の骨子</h2>
+
+<div class="pipeline">
+  <div class="box">観測 x<sub>t</sub><br><span class="muted small">LLM活性化</span></div>
+  <div class="arrow">→</div>
+  <div class="box">非線形エンコーダ<br><span class="muted small">+ TopK</span></div>
+  <div class="arrow">→</div>
+  <div class="box">過完備表現 z<sub>t</sub> ∈ ℝ<sup>n</sup></div>
+  <div class="arrow">→</div>
+  <div class="box">有効座標 h<sub>t</sub> = U<sup>⊤</sup>z<sub>t</sub> ∈ ℝ<sup>m</sup></div>
+  <div class="arrow">→</div>
+  <div class="box">SVAR-SEM でノイズ逆算<br><span class="muted small">ε̂ = (I−M̂)h − ΣB̂h<sub>過去</sub></span></div>
+  <div class="arrow">→</div>
+  <div class="box">GCL 識別器<br><span class="muted small">補助変数 u で判別</span></div>
+</div>
+
+<ul>
+  <li><strong>有効潜在座標 h<sub>t</sub></strong>: 過完備な z<sub>t</sub> (n ≫ m) の真の自由度は
+    m 次元線形部分空間上にあると仮定 (z = Uh)。理論はこの h の上で組む
+    (過完備空間の長方形ヤコビアン問題を回避する仕掛け)。</li>
+  <li><strong>因果構造</strong>: 同時刻の瞬間因果行列 M(DAG制約)と時間遅延因果行列 B。
+    構造方程式 (I−M)h<sub>t</sub> = Σ<sub>τ</sub> B<sub>τ</sub> h<sub>t−τ</sub> + ε<sub>t</sub>。</li>
+  <li><strong>ノイズと GCL</strong>: 外生ノイズ ε は補助変数 u(ドメイン等)で<strong>スケールが変調される
+    ラプラス分布</strong>に従う。GCL 識別器は「正しい (ε̂, u) ペア」と「u をシャッフルしたペア」を
+    BCE で判別し、この判別可能性が非線形下の同定を担う。</li>
+  <li><strong>学習損失</strong>: 再構成 + ノイズ正則化 + NOTEARS 非巡回性 + スパース正則化 + GCL。</li>
+</ul>
+
+<div class="callout key">
+<span class="label">主定理(改訂後)</span>
+仮定 A1–A8 のもと、理想的な分布一致と最適化が達成されれば、
+h・M・B は<strong>符号付き置換</strong>(成分の並び替え+符号反転+定数シフト)を除いて同定される:
+ĥ = PD·h + c、M̂ = (PD) M (PD)<sup>−1</sup>、B̂ = (PD) B (PD)<sup>−1</sup>(D は ±1 の対角行列)。
+評価指標 MCC は置換不変なのでこの不定性は実験上の障害にならない。
+</div>
+
+<!-- ================================================== -->
+<h2 id="sec3">3. 実験の歩み(タイムライン)</h2>
+
+<div class="table-wrap">
+<table>
+<tr><th style="width:11em;">段階</th><th>やったこと</th><th>分かったこと</th></tr>
+<tr>
+  <td>v1(初版修正)</td>
+  <td>ドメイン数 4→8、LiNGAM 後処理追加</td>
+  <td class="muted">当時の判断の一部(mu_range 縮小)は後に覆る</td>
+</tr>
+<tr>
+  <td>v2/v3(理論整合)</td>
+  <td>tril 制約 → NOTEARS ペナルティへ変更 / アンカー正則化追加 / 損失ウォームアップ導入</td>
+  <td>学習開始時に因果順序を決め打ちする tril は誤り。順序発見は学習後の LiNGAM に委ねる</td>
+</tr>
+<tr>
+  <td>test1(オラクル)</td>
+  <td>LiNGAM の適用先を検証</td>
+  <td><strong>LiNGAM は h_hat に適用する(ε̂ は定義上独立で構造を含まない)</strong></td>
+</tr>
+<tr>
+  <td>v4(バグ修正)</td>
+  <td>GCL 負例サンプリングの自己参照(同ドメイン誤ラベル)除外</td>
+  <td>randperm 負例は n_domains=2 で約50%が誤ラベルだった。GCL 損失が学習しない一因</td>
+</tr>
+<tr>
+  <td>診断A / test5</td>
+  <td>GCL スコアラー単体の収束診断</td>
+  <td>GCL 単体は学習可能。だが結合系(エンコーダ込み 50k steps)では MCC 未収束 → Phase A の中心課題に</td>
+</tr>
+<tr>
+  <td>リポジトリ整備</td>
+  <td>単一スクリプト → <code>gcl_sae/</code> パッケージ + <code>train.py</code> + YAML config 化</td>
+  <td>新旧でモデルパラメータの<strong>ビット単位一致</strong>を確認(等価リファクタ)</td>
+</tr>
+<tr>
+  <td>診断1 / test6<br><span class="muted small">2026-07-19</span></td>
+  <td>エンコーダを外し真の h を与えるオラクル診断</td>
+  <td><strong>未収束の根本原因はデータ生成設計</strong>(§4 参照)。エンコーダ結合の問題ではなかった</td>
+</tr>
+<tr>
+  <td>先行研究照合<br><span class="muted small">2026-07-19</span></td>
+  <td>Song et al. のコード(temp-inst-sae)と本リポジトリを突き合わせ</td>
+  <td>原論文の合成実験に<strong>ドメイン変数は存在しない</strong>(本研究の独自拡張)。コード中の「A3条件」は原論文の A3 とは別物(用語の混乱を発見)</td>
+</tr>
+<tr>
+  <td>最小差分プロトコル<br><span class="muted small">2026-07-19</span></td>
+  <td>原論文設定からの差分を「非線形観測」+「スケール変調のみ」に限定した実験設定をオラクルで確定</td>
+  <td>mu=0・per-dim スケール変調・burn-in (length=5) で構造復元成功(§4.3)</td>
+</tr>
+<tr>
+  <td>理論の全面改訂<br><span class="muted small">2026-07-19</span></td>
+  <td>理論文書3点を GCL 原論文・先行研究と照合し、欠陥4点を修正</td>
+  <td>§5 参照。同定主張・仮定・識別器設計が確定</td>
+</tr>
+<tr>
+  <td>A8 検証と真値修正<br><span class="muted small">2026-07-19</span></td>
+  <td>新仮定 A8(構造最小性)の検証器を実装し真値行列をチェック</td>
+  <td><strong>原論文の真値自体が A8 違反</strong>と判明 → 真値 B を1エッジ移動(§6)</td>
+</tr>
+<tr>
+  <td>オラクル再検証<br><span class="muted small">2026-07-19</span></td>
+  <td>新プロトコル一式で 3 seeds × (GCL あり/なし)</td>
+  <td><strong>3/3 seeds 復元成功。GCL の寄与が全 seeds で一貫して観測</strong>(§7)</td>
+</tr>
+</table>
+</div>
+
+<!-- ================================================== -->
+<h2 id="sec4">4. 診断実験の詳細と結果</h2>
+
+<h3>4.1 診断1: オラクル診断で未収束の根本原因を特定</h3>
+<p>
+50k ステップ回しても MCC が収束しない問題に対し、エンコーダを除外して
+<strong>真の h を直接与え、B・M・GCL スコアラーだけを学習</strong>させる切り分け実験
+(<code>test6_oracle_causal_gcl.py</code>)を実施。結果、<strong>オラクルでも復元に失敗</strong>
+(B_err 4.25 / M_err 1.97)し、問題はエンコーダではなく目的関数×データ生成にあると確定した。
+原因は3点:
+</p>
+<div class="table-wrap">
+<table>
+<tr><th>原因</th><th>内容</th><th>修正効果</th></tr>
+<tr>
+  <td>ドメインパラメータの全成分共有</td>
+  <td>mu/scale が全成分で同一 → ノイズ成分が u の条件付きで交換可能になり、判別器が成分の混ぜ替えを検出できない(SV条件のランク不足)</td>
+  <td class="num">per-dim 化で ε 復元相関 0.53 → 0.92</td>
+</tr>
+<tr>
+  <td>h<sub>0</sub> ~ U(0,1) の分散不足</td>
+  <td>length=1 では B の情報が 1 遷移のみで、B·h<sub>0</sub> 項がノイズに埋もれる</td>
+  <td class="num">h0_scale=5 で B_err 5.4 → 0.41</td>
+</tr>
+<tr>
+  <td>anchor 損失とゼロ列の矛盾</td>
+  <td>真の M にゼロ列があるのに、anchor 損失は各列に非ゼロの排他的エントリを強制 → 偽エントリ(約0.11〜0.16)を作る</td>
+  <td class="num">anchor_M=0 で M_err 0.50 → 0.28</td>
+</tr>
+</table>
+</div>
+
+<div class="callout warn">
+<span class="label">覆った過去の判断</span>
+「domain_mu_range=5.0 が確定値」(診断A)は判別器の損失低下だけを見た結論で、
+<strong>構造復元にはむしろ有害</strong>(ノイズが力学信号を圧倒)。
+「gcl_loss &lt; chance×0.7 なら GCL 学習成功」という判定基準も構造復元と一致しない。
+中間指標だけで設計判断をしないこと、という教訓。
+</div>
+
+<h3>4.2 先行研究照合で確定した事実</h3>
+<ul>
+  <li>本リポジトリは Song et al. のコード (temp-inst-sae) のフォークで、
+    <code>synthetic/legacy/</code> と <code>examples/</code> は import パス等以外
+    <strong>原論文コードとバイト同一</strong>。原論文プロトコルの再現はここが担う。</li>
+  <li><strong>原論文の合成実験にドメイン変数 u は存在しない</strong>
+    (ノイズは laplace(0, scale) 固定、同定は非ガウス性ベース・線形観測)。
+    ドメイン構造と GCL は本研究の独自拡張なので、その設計変更は原論文結果との
+    比較可能性を損なわない。</li>
+  <li>比較方針(確定): 原論文記載の数値を直接使えるのは原論文設定の実験のみ。
+    非線形拡張設定では <strong>Linear IDOL を自前実行して比較</strong>する。</li>
+</ul>
+
+<h3>4.3 最小差分プロトコルの確定(オラクル)</h3>
+<p>
+「原論文プロトコルからの差分を最小にする」方針のもと、差分を
+(1) 非線形観測、(2) GCL に必須のドメイン変調(<strong>mu=0 固定・per-dim スケール変調のみ</strong>)
+に限定。mu を使わないことで診断1の「mu が B 信号を圧倒する」「kl_div と衝突する」問題も同時に消えた。
+h<sub>0</sub> の分散不足には h0_scale をいじる代わりに
+<strong>burn-in(length=5、最終2時刻のみ学習に使用)</strong>で対応(原論文の長系列設定に忠実)。
+</p>
+<div class="table-wrap">
+<table>
+<tr><th>設定(オラクル、10k steps, seed 44)</th><th class="num">B_err</th><th class="num">M_err</th><th>判定</th></tr>
+<tr><td>scaleonly, length=1</td><td class="num">4.80</td><td class="num">0.54</td><td class="ng">✗(h<sub>0</sub> 分散不足で B 識別不能)</td></tr>
+<tr><td>scaleonly, length=2</td><td class="num">0.21</td><td class="num">—</td><td>改善</td></tr>
+<tr><td><strong>scaleonly, length=5, anchor 無効</strong></td><td class="num"><strong>0.150</strong></td><td class="num"><strong>0.130</strong></td><td class="ok">✓ 復元</td></tr>
+<tr><td>同上 + GCL 無効</td><td class="num">0.185</td><td class="num">0.154</td><td>ほぼ同水準(当時の観測。§7 で更新)</td></tr>
+</table>
+</div>
+
+<!-- ================================================== -->
+<h2 id="sec5">5. 理論の全面改訂(2026-07-19)</h2>
+
+<p>
+理論文書(定式化・証明)を GCL 原論文 (Hyvärinen et al. 2019) と Song et al. の
+定理に照らして精査し、<strong>投稿時に致命傷になり得る欠陥4点</strong>を発見・修正した。
+現行の理論本体は <code>docs/papers/非線形モデルにおける同定可能性.md</code>
+(旧 証明.md は数学的誤りを含むため <code>docs/papers/archive/</code> に廃止注記付きで退避)。
+</p>
+
+<h3>5.1 修正した欠陥</h3>
+<ol class="findings">
+  <li><strong>位置変調ラプラスは指数型分布族ではない。</strong>
+    旧定式はノイズを「位置 μ(u)・スケール b(u) の条件付きラプラス」としていたが、
+    log 密度の折れ点が u に依存するため、固定十分統計量を持つ指数族に属さず、
+    GCL 同定理論の前提(仮定 A2)と自己矛盾していた。
+    → <strong>μ=0・スケール変調のみ(k=1, 十分統計量 T=|ε|)に統一</strong>。
+    実験プロトコル(mu=0, scaleonly)と完全に一致し、
+    副産物として<strong>必要ドメイン数が 2m+1 → m+1 に緩和</strong>された。</li>
+  <li><strong>GCL 識別器のスコア関数に必須の項が欠けていた。</strong>
+    BCE 識別器の最適 logit は密度比 log p(ε̂|u)/p(ε̂) であり、これを表現するには
+    u 変調項に加えて <strong>u のみに依存する項 β(u)(分配関数)と
+    ε̂ のみに依存する項 α(ε̂)(基底測度・周辺密度・観測ヤコビアン)</strong>が必要
+    (Hyvärinen Thm 3 の最適回帰関数の形)。旧実装の
+    r = Σ a<sub>i</sub>(u)ε<sub>i</sub> + b<sub>i</sub>(u)|ε<sub>i</sub>| はこの2項を欠き、
+    「観測写像のヤコビアンは GCL に吸収される」という証明の論法自体が成立しなかった。
+    <div class="formula">r<sub>θ</sub>(ε̂, u) = Σ<sub>i</sub> λ<sub>θ,i</sub>(u)·|ε̂<sub>i</sub>| + β<sub>θ</sub>(u) + α<sub>θ</sub>(ε̂)</div></li>
+  <li><strong>旧仮定 A8 は循環論法だった。</strong>
+    「推定と真値を結ぶ線形変換が置換対角に制限される」という<strong>結論そのもの</strong>を
+    仮定していた。改訂では: (a) エンコーダのアフィン性と履歴非依存性は
+    ヤコビアンの定数性から<strong>仮定なしで導出</strong>できることを発見、
+    (b) 置換対角への縮約は新 A8「構造最小性」(<strong>真値のみの検証可能な条件</strong>)+
+    スパース最小推定から導出、(c) 置換の一致は M̂ のゼロ対角制約と DAG の非巡回性から
+    厳密に証明、と再構成した。</li>
+  <li><strong>引用誤り。</strong> GCL 同定定理の出典を「Zimmermann et al. 2021」と
+    していたが、正しくは Hyvärinen, Sasaki &amp; Turner (AISTATS 2019)。全箇所修正。</li>
+</ol>
+
+<h3>5.2 同定主張の適正化</h3>
+<p>
+旧文書は「アンカーサポート仮定により置換 P=I まで固定」と主張していたが、
+その仮定自体が結論相当の条件を含んでいた。非線形観測の下では観測側に成分ラベルを
+固定する構造(線形設定の辞書アンカーに相当するもの)が存在しないため、
+<strong>P=I は原理的に証明できない</strong>。改訂後は「符号付き置換までの同定」を主張し、
+P=I はラベル付け規約に格下げした。MCC 評価は置換不変なので実験とは整合する。
+この結果、<strong>アンカーサポート仮定は証明から完全に不要</strong>になり、
+診断1で害が確認されていた anchor 損失を理論的根拠をもって削除できるようになった
+(理論と実験の綺麗な合流点)。
+</p>
+
+<!-- ================================================== -->
+<h2 id="sec6">6. 重要発見: 真値行列の A8 違反と M↔B 縮約不定性</h2>
+
+<h3>6.1 M↔B 縮約不定性(理論的発見)</h3>
+<p>
+新 A8 の検討過程で、<strong>非線形観測に固有の不定性</strong>を発見した。
+潜在変数の座標変換 W = (I−M)<sup>−1</sup> を取ると、瞬間因果 M をすべて
+時間遅延側 B に押し込んだ「縮約形」(M̂=0, B̂ = B(I−M)<sup>−1</sup>)が作れ、
+これは<strong>観測分布上、真のモデルと完全に区別できない</strong>。
+しかもエッジ配置によってはスパース性(非ゼロ成分数)も同数になるため、
+スパース最小化でも排除できない。
+</p>
+<div class="callout key">
+<span class="label">なぜこれが理論的貢献になるか</span>
+h が観測される標準的な SVAR-LiNGAM ではこの不定性は生じない。
+線形の Song et al. でも、観測に直結した辞書アンカーが潜在変数を固定するため生じない。
+<strong>非線形観測にすると初めて現れる不定性</strong>であり、
+「非線形拡張には A8 型の仮定が本質的に必要」という主張を反例付きで示せる。
+論文では仮定の必要性の実証(A8 違反設定では予測通り失敗することのデモ)として使う。
+</div>
+
+<h3>6.2 原論文の真値が A8 違反だった</h3>
+<p>
+A8 検証器(<code>gcl_sae/identifiability.py</code>、M のエッジ部分集合による縮約競合を全列挙)を
+実装して現行の真値をチェックしたところ、<strong>原論文の真値行列そのものが A8 違反</strong>と判明。
+M の h<sub>2</sub>→h<sub>3</sub> エッジ(0.2)は B 側に吸収してもサポート総数が 9→9 の同数になる。
+構造的原因は h<sub>3</sub> が「シンク」(B 対角以外に出力エッジなし)であること。
+オラクル実験で顕在化しなかったのは、オラクルでは ĥ=h が固定され座標変換の自由度が
+封じられていたため。
+</p>
+<p>
+さらに、旧損失係数(M_sparsity 1e-5 ≫ B_sparsity 1e-8)の非対称 L1 は、
+M のエッジを B に吸収する方向(=誤った側)をタイブレークで<strong>積極的に選好する</strong>
+ことも確認(吸収による saving 2×10<sup>−6</sup> ≫ cost 3×10<sup>−9</sup>)。
+</p>
+
+<h3>6.3 対応(決定事項)</h3>
+<ul>
+  <li><strong>真値 B の 0.6 エッジを h<sub>2</sub>→h<sub>1</sub> から h<sub>3</sub>→h<sub>1</sub> に移動</strong>
+    (<code>true_matrix_variant: "a8_fixed"</code>)。エッジ数・値は原論文と同一、M 不変で、
+    A8 成立を検証済み。1エントリ追加系の修正ではタイが解消しないことも網羅チェックで確認した上での最小修正。</li>
+  <li>M/B のスパース係数を 1e-5 に<strong>対称化</strong>(タイブレークの偏り除去)。</li>
+  <li>非線形設定の比較対象は Linear IDOL を自前実行する方針のため、
+    原論文記載値との比較可能性は損なわれない。旧真値は "paper" variant として残し、
+    Phase B で<strong>「A8 必要性の実証」ablation</strong>(A8 違反設定では予測通り
+    M32 の質量が B32 へ移動することを示す)に使う。</li>
+</ul>
+<div class="callout warn">
+<span class="label">「理論への迎合ではないか」という論点</span>
+真値変更は理論に都合の良い設定への差し替えではなく、
+「どんな手法でも原理的に解けない問題インスタンス」を検証可能な条件(A8)で
+排除する操作である(LiNGAM 実験が非ガウスノイズを使うのと同じ標準作法)。
+迎合との差は (1) A8 は手法と独立に真値だけで検証できる、(2) 反例で必要性を示した、
+(3) 旧真値でも実験して予測通りの失敗を示す、の3点で担保する。
+</div>
+
+<!-- ================================================== -->
+<h2 id="sec7">7. 最新結果: 新プロトコルのオラクル検証(3 seeds)</h2>
+
+<p>
+新プロトコル一式(<code>configs/paper_min_delta.yaml</code>: a8_fixed 真値 / k1 スコアラー /
+スパース係数対称化 / scaleonly / length=5)で test6 を 10k steps × 3 seeds 実行。
+</p>
+
+<div class="table-wrap">
+<table>
+<tr><th>seed</th><th>条件</th><th class="num">B_err</th><th class="num">M_err</th><th class="num">合計</th><th class="num">ε復元相関</th><th class="num">ノイズ独立性<br><span class="small">(off-diag corr)</span></th><th>復元<br><span class="small">(合計&lt;0.3)</span></th></tr>
+<tr><td rowspan="2">44</td><td>GCL あり</td><td class="num">0.141</td><td class="num">0.101</td><td class="num"><strong>0.241</strong></td><td class="num">0.998</td><td class="num">0.032</td><td class="ok">✓</td></tr>
+<tr><td class="muted">GCL なし</td><td class="num">0.184</td><td class="num">0.168</td><td class="num">0.352</td><td class="num">0.999</td><td class="num">0.031</td><td class="ng">✗</td></tr>
+<tr><td rowspan="2">45</td><td>GCL あり</td><td class="num">0.120</td><td class="num">0.105</td><td class="num"><strong>0.225</strong></td><td class="num">0.999</td><td class="num">0.025</td><td class="ok">✓</td></tr>
+<tr><td class="muted">GCL なし</td><td class="num">0.174</td><td class="num">0.143</td><td class="num">0.316</td><td class="num">0.999</td><td class="num">0.027</td><td class="ng">✗</td></tr>
+<tr><td rowspan="2">46</td><td>GCL あり</td><td class="num">0.133</td><td class="num">0.119</td><td class="num"><strong>0.252</strong></td><td class="num">0.998</td><td class="num">0.044</td><td class="ok">✓</td></tr>
+<tr><td class="muted">GCL なし</td><td class="num">0.162</td><td class="num">0.137</td><td class="num">0.299</td><td class="num">0.999</td><td class="num">0.041</td><td class="ok">✓</td></tr>
+</table>
+</div>
+
+<ul>
+  <li><strong>GCL ありは 3/3 seeds で復元成功</strong>(合計誤差 0.22〜0.25)。
+    旧真値での参照値(0.28)と同水準以上で、真値変更による劣化なし。</li>
+  <li><strong>GCL の寄与が全 seeds で一貫して観測された</strong>(GCL なしは平均約26%悪化、
+    2/3 seeds で復元閾値超過)。以前の「オラクルでは GCL 寄与ほぼゼロ」という観測を覆す
+    結果で、GCL の存在意義の実証(論文の貢献ストーリーの核)に向けた好材料。
+    ただし k1 スコアラー導入と真値変更のどちらが効いたかは未切り分け(Phase B で実施)。</li>
+  <li>gcl_loss は chance をわずかに下回る程度(1.32〜1.36 vs 1.386)のまま寄与が出ており、
+    「gcl_loss &lt; chance×0.7」という旧判定基準は寄与の有無と一致しないことを再確認。</li>
+</ul>
+
+<!-- ================================================== -->
+<h2 id="sec8">8. 知見の総括(論文執筆に効く順)</h2>
+
+<ol class="findings">
+  <li><strong>[理論・主張] 非線形 GCL-SAE の同定可能性は「符号付き置換まで」。</strong>
+    仮定は A1(微分同相)、A2(スケール変調ラプラス, k=1)、A3(SV条件: m+1 ドメイン)、
+    A4(時系列独立性)、A5(正規化+スパース最小推定)、A6(DAG・ゼロ対角)、
+    A7(非ガウス性)、A8(構造最小性)。P=I はラベル規約。</li>
+  <li><strong>[理論・新規性] M↔B 縮約不定性の反例と A8 の必要性。</strong>
+    非線形観測に固有の不定性で、線形先行研究では観測側アンカーが排除していたもの。
+    「非線形拡張の代償」の特徴付けとして理論パートの独立した貢献になり得る。</li>
+  <li><strong>[理論→実装] 識別器の関数形は理論が指定する。</strong>
+    β(u)・α(ε̂) 項を欠く識別器は最適 logit を表現できない。
+    実装 (<code>gcl_score_form: "k1"</code>) にも反映済みで、
+    オラクルでの GCL 寄与顕在化の候補要因。</li>
+  <li><strong>[実験設計] ノイズは「μ=0・per-dim スケール変調」一択。</strong>
+    位置変調は理論の前提(指数族)を満たさない上、実験的にも B 信号を圧倒し有害。
+    理論と実験の要請が一致した。</li>
+  <li><strong>[実験設計] ベンチマーク真値は同定可能性の前提条件 (A8) を検証してから使う。</strong>
+    原論文の真値ですら非線形設定では A8 違反だった。検証手続き自体
+    (<code>identifiability.py</code>)を論文の実験セクションに書ける。</li>
+  <li><strong>[実験設計] スパース正則化係数の非対称は不定性の解消方向を歪める。</strong>
+    L0 理論(構造最小性)を L1 で代理する際、M/B の係数比がタイブレークの向きを決める。</li>
+  <li><strong>[方法論] 中間指標(判別器損失等)だけで設計判断をしない。</strong>
+    診断Aの mu_range=5.0 判断と gcl_learned 判定は、いずれも最終目的(構造復元)と
+    乖離していた。オラクル診断(段階的切り分け)が有効だった。</li>
+  <li><strong>[未確定] 非線形エンコーダ結合時の GCL 必要性はこれからが本番。</strong>
+    オラクルは「GCL がエンコーダから h を同定する」という本来の役割をバイパスしている。
+    エンコーダ込みの with/without GCL ablation で MCC の差を示せなければ
+    貢献ストーリーが崩れる — Phase A 最後の関門。</li>
+</ol>
+
+<!-- ================================================== -->
+<h2 id="sec9">9. 今後の計画</h2>
+
+<div class="table-wrap">
+<table>
+<tr><th style="width:9em;">段階</th><th>内容</th><th>状態</th></tr>
+<tr><td>Phase A 残り</td><td><strong>エンコーダ本学習 + with/without GCL ablation</strong>(paper_min_delta、まず seed 44 で収束確認 → 拡大)。DoD: MCC ≥ 0.9 かつ構造復元、3/3 seeds 再現</td><td class="ng">未着手(次の最優先)</td></tr>
+<tr><td>Phase B</td><td>Multi-seed 統計 / ablation(NOTEARS・ウォームアップ・負例修正・<strong>A8 必要性の実証(paper 真値)</strong>・<strong>GCL 寄与の要因切り分け(v4 vs k1 スコアラー)</strong>)/ Linear IDOL・通常SAE+LiNGAM とのベースライン比較 / スケール実験(h_dim 3→5→8)</td><td class="muted">計画済み</td></tr>
+<tr><td>Phase C</td><td>実 LLM (pythia-160m) 適用。実データでのドメイン変数 u の設計(文書・位置・クラスタ等)が鍵</td><td class="muted">計画済み</td></tr>
+<tr><td>理論の残課題</td><td>A8 の十分条件の特徴付け(アンカーは部分的条件に留まる)/ 補題1の縮退議論(Darmois–Skitovich 適用)の論文向け厳密化</td><td class="muted">執筆時に対応</td></tr>
+</table>
+</div>
+
+<!-- ================================================== -->
+<h2 id="sec10">10. ファイル・結果の所在</h2>
+
+<div class="table-wrap">
+<table>
+<tr><th>内容</th><th>場所</th></tr>
+<tr><td>理論本体(改訂版)</td><td><code>docs/papers/非線形モデルにおける同定可能性.md</code> / <code>docs/papers/定式化.md</code></td></tr>
+<tr><td>旧理論(廃止・誤り記録付き)</td><td><code>docs/papers/archive/証明_旧版_z空間定式.md</code></td></tr>
+<tr><td>確定版研究ログ / 研究計画</td><td><code>docs/RESEARCH_LOG.md</code> / <code>docs/RESEARCH_PLAN.md</code></td></tr>
+<tr><td>実装本体</td><td><code>synthetic/gcl_sae/</code>(model / data / losses / identifiability / postprocess)+ <code>synthetic/train.py</code></td></tr>
+<tr><td>論文プロトコル設定</td><td><code>synthetic/configs/paper_min_delta.yaml</code>(v4 再現は <code>default.yaml</code>)</td></tr>
+<tr><td>オラクル診断スクリプト</td><td><code>synthetic/test6_oracle_causal_gcl.py</code>(診断1・再検証で使用)</td></tr>
+<tr><td>オラクル再検証の結果</td><td><code>results/synthetic/20260719_23{1145,1300,1414}_oracle_diag1/results.json</code></td></tr>
+<tr><td>先行研究 / GCL 論文 PDF</td><td><code>docs/papers/先行研究.pdf</code>(Song et al.)/ <code>docs/papers/GCL.pdf</code>(Hyvärinen et al. 2019)</td></tr>
+</table>
+</div>
+
+<p class="muted small" style="margin-top:3rem;">
+本レポートは 2026-07-19 時点の <code>docs/RESEARCH_LOG.md</code>・セッションログ・実験結果に基づく。
+数値はすべて実測値(オラクル値は test6、seed・ステップ数は本文記載の通り)。
+</p>
+
+</body>
+</html>

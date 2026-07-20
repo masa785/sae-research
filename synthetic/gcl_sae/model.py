@@ -26,6 +26,7 @@ class OvercompleteTemporalCausalGCLSAE(nn.Module):
         topk=3,
         M_mask="off_diag",   # [v2修正1] tril/off_diag_perm ではなく off_diag をデフォルトに
         M_scale=2.0,          # [v2修正1補足] NOTEARS安定化のためのMの値域制限
+        gcl_score_form="v4",  # "v4"(旧形) / "k1"(理論改訂 2026-07-19 の必須形)
     ):
         super().__init__()
         self.x_dim = x_dim
@@ -34,6 +35,7 @@ class OvercompleteTemporalCausalGCLSAE(nn.Module):
         self.topk = topk
         self.M_mask = M_mask
         self.M_scale = M_scale
+        self.gcl_score_form = gcl_score_form
 
         self.register_buffer("U", torch.tensor(U, dtype=torch.float32))
 
@@ -53,10 +55,31 @@ class OvercompleteTemporalCausalGCLSAE(nn.Module):
         self.M = nn.Parameter(torch.randn(h_dim, h_dim) * 0.1)
 
         self.u_embedding = nn.Embedding(num_domains, hidden_dim)
-        self.gcl_param_net = nn.Sequential(
-            nn.Linear(hidden_dim, hidden_dim), nn.SiLU(),
-            nn.Linear(hidden_dim, 2 * h_dim),
-        )
+        if gcl_score_form == "v4":
+            # 旧形: r = Σ a_i(u)ε_i + b_i(u)|ε_i|。u単独項・ε単独項を欠くため
+            # 最適logit(密度比)を表現できない(理論改訂で判明)。v4再現用に残す。
+            self.gcl_param_net = nn.Sequential(
+                nn.Linear(hidden_dim, hidden_dim), nn.SiLU(),
+                nn.Linear(hidden_dim, 2 * h_dim),
+            )
+        elif gcl_score_form == "k1":
+            # 理論形 (docs/papers/定式化.md §5.1):
+            #   r = Σ_i λ_i(u)|ε_i| + β(u) + α(ε)
+            # β(u) は分配関数項、α(ε) は基底測度・周辺密度・ヤコビアン項を吸収する。
+            # スケール変調ラプラス(k=1, T=|ε|)ではε線形項の自然パラメータは
+            # 恒等的に0なので a_i(u)ε_i 項は置かない。
+            # 注意: v4 との再現性のため、追加モジュールはこの分岐でのみ構築する
+            # (v4 パスの乱数消費順序を変えない)。
+            self.gcl_param_net = nn.Sequential(
+                nn.Linear(hidden_dim, hidden_dim), nn.SiLU(),
+                nn.Linear(hidden_dim, h_dim + 1),  # λ_1..λ_m と β
+            )
+            self.gcl_alpha_net = nn.Sequential(
+                nn.Linear(h_dim, hidden_dim), nn.SiLU(),
+                nn.Linear(hidden_dim, 1),
+            )
+        else:
+            raise ValueError("Invalid gcl_score_form. Choose 'v4' or 'k1'.")
 
     def encode_z(self, x):
         z = self.encoder(x)
@@ -109,8 +132,20 @@ class OvercompleteTemporalCausalGCLSAE(nn.Module):
     def gcl_score(self, eps, u):
         emb = self.u_embedding(u)
         params = self.gcl_param_net(emb)
-        a, b = params[:, :self.h_dim], params[:, self.h_dim:]
-        return torch.sum(a * eps + b * torch.abs(eps), dim=-1)
+        if self.gcl_score_form == "v4":
+            a, b = params[:, :self.h_dim], params[:, self.h_dim:]
+            return torch.sum(a * eps + b * torch.abs(eps), dim=-1)
+        # k1: r = Σ_i λ_i(u)|ε_i| + β(u) + α(ε)
+        lam, beta = params[:, :self.h_dim], params[:, self.h_dim]
+        alpha = self.gcl_alpha_net(eps).squeeze(-1)
+        return torch.sum(lam * torch.abs(eps), dim=-1) + beta + alpha
+
+    def gcl_parameters(self):
+        """GCL スコアラーの学習対象パラメータ(test6 等のオラクル診断用)。"""
+        params = [*self.u_embedding.parameters(), *self.gcl_param_net.parameters()]
+        if self.gcl_score_form == "k1":
+            params += [*self.gcl_alpha_net.parameters()]
+        return params
 
     def gcl_loss(self, eps, u):
         pos_score = self.gcl_score(eps, u)

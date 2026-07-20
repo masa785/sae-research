@@ -27,8 +27,13 @@ from gcl_sae.data import generate_synthetic_data
 from utils import compute_mcc, create_matrix_figure
 
 
-def run_lingam_postprocess(model, cfg, B, M, A, U, device, wandb_run, wandb_mode="online", out_dir=None):
+def run_lingam_postprocess(model, cfg, B, M, A, U, device, wandb_run, wandb_mode="online", out_dir=None,
+                           domain_mu=None, domain_scale=None):
     """LiNGAMによる因果順序推定と、MCC/LiNGAMベース置換補正の比較評価。
+
+    domain_mu / domain_scale: 学習時と同じドメインパラメータを渡すこと
+    (per-dim / scaleonly モードでの分布ミスマッチ防止)。
+    length>1(burn-in)では学習と同様に最終2時刻のみをモデルに入力する。
 
     Returns:
         metrics dict(LiNGAM が import できない場合は None)
@@ -54,8 +59,9 @@ def run_lingam_postprocess(model, cfg, B, M, A, U, device, wandb_run, wandb_mode
                 noise_type=cfg.noise_type, noise_scale=cfg.noise_scale, length=cfg.length,
                 num_domains=cfg.num_domains, nonlinear_scale=cfg.nonlinear_scale,
                 domain_mu_range=cfg.domain_mu_range,
+                domain_mu=domain_mu, domain_scale=domain_scale, h0_scale=cfg.h0_scale,
             )
-            X_eval = torch.tensor(eval_batch["X"], dtype=torch.float32).to(device)
+            X_eval = torch.tensor(eval_batch["X"][:, -2:, :], dtype=torch.float32).to(device)
             U_eval = torch.tensor(eval_batch["u"], dtype=torch.long).to(device)
             eval_outputs = model(X_eval, U_eval)
             # h_hat の t=1 時点(構造方程式が適用された後のh)を使う。
@@ -101,12 +107,13 @@ def run_lingam_postprocess(model, cfg, B, M, A, U, device, wandb_run, wandb_mode
         noise_type=cfg.noise_type, noise_scale=cfg.noise_scale, length=cfg.length,
         num_domains=cfg.num_domains, nonlinear_scale=cfg.nonlinear_scale,
         domain_mu_range=cfg.domain_mu_range,
+        domain_mu=domain_mu, domain_scale=domain_scale, h0_scale=cfg.h0_scale,
     )
-    X_final = torch.tensor(eval_batch_final["X"], dtype=torch.float32).to(device)
+    X_final = torch.tensor(eval_batch_final["X"][:, -2:, :], dtype=torch.float32).to(device)
     U_final = torch.tensor(eval_batch_final["u"], dtype=torch.long).to(device)
     with torch.no_grad():
         final_outputs = model(X_final, U_final)
-    H_final = eval_batch_final["H"]
+    H_final = eval_batch_final["H"][:, -2:, :]
     H_hat_final = final_outputs["h_hat"].cpu().numpy()
 
     h_flat_final = H_final.reshape(-1, h_dim).T

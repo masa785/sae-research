@@ -8,6 +8,80 @@ def generate_orthonormal_U(n_dim, h_dim):
     return q[:, :h_dim].astype(np.float32)
 
 
+def make_true_matrices(variant, w_inst=0.2):
+    """真の因果行列 (B, M) を返す。
+
+    variant:
+        "paper"    : 原論文 (arXiv:2509.23323) の行列。**A8(構造最小性)に違反する**:
+                     M の (3,2) エッジは B 側に吸収してもサポート総数が同数
+                     (h_3 がシンクのため吸収がゼロコスト)。v4再現用。
+        "a8_fixed" : B の 0.6 エッジを h2→h1 から h3→h1 に移動(エッジ数・値は
+                     原論文と同一、M 不変)。A8 成立を identifiability.py で検証済み。
+                     論文プロトコルはこちらを使う(2026-07-19 決定)。
+    """
+    M = np.array([[0, 0, 0], [w_inst, 0, 0], [0, w_inst, 0]], dtype=np.float32)
+    if variant == "paper":
+        B = np.array([[0.4, 0.6, 0], [0, 1, 0], [0, 0, 1]], dtype=np.float32)
+    elif variant == "a8_fixed":
+        B = np.array([[0.4, 0, 0.6], [0, 1, 0], [0, 0, 1]], dtype=np.float32)
+    else:
+        raise ValueError("Invalid true_matrix_variant. Choose 'paper' or 'a8_fixed'.")
+    return B, M
+
+
+def make_domain_params(mode, num_domains, h_dim, mu_range=1.0,
+                       scale_low=0.6, scale_high=1.4):
+    """ドメインパラメータ (domain_mu, domain_scale) を生成する。
+
+    mode:
+        "shared"    : None, None を返す(従来デフォルト = 全成分共有 linspace。
+                      SV条件を満たさないことが診断1で確定しており、v4再現用)。
+        "perdim"    : mu, scale とも成分ごとに独立な一様乱数。
+        "scaleonly" : mu=0 固定、scale のみ成分ごとに独立
+                      (原論文プロトコル最小差分。理論改訂 2026-07-19 の
+                      スケール変調ラプラス k=1 と整合する唯一のモード。
+                      位置変調 mu(u) は固定十分統計量の指数族に属さず
+                      理論の前提 A2 を満たさない)。
+
+    注意: np.random を消費するため、呼び出し位置(set_seed 後の乱数消費順序)に注意。
+    """
+    if mode == "shared":
+        return None, None
+    if mode == "perdim":
+        domain_mu = np.random.uniform(
+            -mu_range, mu_range, (num_domains, h_dim)).astype(np.float32)
+    elif mode == "scaleonly":
+        domain_mu = np.zeros((num_domains, h_dim), dtype=np.float32)
+    else:
+        raise ValueError("Invalid domain_param_mode. Choose 'shared', 'perdim', or 'scaleonly'.")
+    domain_scale = np.random.uniform(
+        scale_low, scale_high, (num_domains, h_dim)).astype(np.float32)
+    return domain_mu, domain_scale
+
+
+def check_sv_condition(domain_scale):
+    """SV条件(sufficient variability)のランク検証。
+
+    スケール変調ラプラス(k=1)では自然パラメータは λ_i(u) = -1/b_i(u)。
+    基準ドメイン u^(0) との差分行列 [λ(u^(j)) - λ(u^(0))]_{j=1..D-1} の
+    ランクが h_dim 以上であれば、正則な L̄ ∈ R^{m×m} を与える m+1 点が存在する
+    (docs/papers/非線形モデルにおける同定可能性.md の仮定A3)。
+    必要ドメイン数は h_dim + 1(理論改訂で 2*h_dim+1 から緩和)。
+    """
+    domain_scale = np.asarray(domain_scale, dtype=np.float64)
+    num_domains, h_dim = domain_scale.shape
+    lam = -1.0 / domain_scale                     # (D, m)
+    diff = lam[1:] - lam[0]                       # (D-1, m)
+    rank = int(np.linalg.matrix_rank(diff))
+    return {
+        "rank": rank,
+        "required_rank": h_dim,
+        "num_domains": num_domains,
+        "required_domains": h_dim + 1,
+        "ok": rank >= h_dim and num_domains >= h_dim + 1,
+    }
+
+
 def nonlinear_observation(H, A, nonlinear_scale=0.25):
     linear = np.matmul(H, A.T)
     nonlinear = nonlinear_scale * np.tanh(linear)
@@ -31,10 +105,10 @@ def generate_synthetic_data(
     h0_scale: float = 1.0,
 ):
     """domain_mu / domain_scale に (num_domains, h_dim) 行列を渡すと、
-    ドメインパラメータを成分ごとに変えられる(A3ランク条件の検証用)。
+    ドメインパラメータを成分ごとに変えられる(SV条件の検証用。make_domain_params 参照)。
     None の場合は従来通り「全成分で同一の mu/scale」(linspace を複製)。
     注意: 従来のデフォルト動作は全成分共有のため、ドメイン間変動が
-    実質2次元となり A3 のランク条件を満たさない疑いがある(test6 参照)。
+    実質2次元となり SV条件のランクを満たさない(test6 診断1で確定)。
 
     h0_scale: h_0 ~ Uniform(0, h0_scale)。デフォルト1.0は従来挙動。
     Var(h_0)=h0_scale^2/12 が B・h_0 項の信号強度を決めるため、
@@ -43,11 +117,13 @@ def generate_synthetic_data(
     h_dim = B.shape[1]
     z_dim = U.shape[0]
 
-    required_domains = h_dim * 2 + 1
+    # SV条件(sufficient variability、Hyvärinen 系 GCL 由来。原論文の A3 とは別物)。
+    # 理論改訂(2026-07-19、k=1 スケール変調)により必要ドメイン数は h_dim+1。
+    required_domains = h_dim + 1
     if num_domains < required_domains:
         print(
-            f"[WARNING] num_domains={num_domains} は A3条件 "
-            f"(rank = h_dim*k+1 = {required_domains}) を満たしていません。"
+            f"[WARNING] num_domains={num_domains} は SV条件 "
+            f"(必要ドメイン数 = h_dim+1 = {required_domains}) を満たしていません。"
         )
 
     if domain_mu is None:

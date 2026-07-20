@@ -24,3 +24,6 @@ outputs/
 
 # VSCode
 .vscode/
+
+# 論文PDF(著作権のある配布物のためgit管理外)
+docs/papers/

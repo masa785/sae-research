@@ -20,7 +20,13 @@ def notears_acyclicity_penalty(M):
 
 def anchor_support_loss(M, margin=0.1):
     """
-    A5Block条件(アンカーサポート)の明示的な正則化。
+    [2026-07-19 理論改訂により理論上の根拠を喪失 — v4再現用にのみ残す]
+    理論改訂でアンカーサポート仮定は証明から除去された(P=I はラベル付け規約に
+    格下げ。docs/papers/非線形モデルにおける同定可能性.md 注意1)。さらに真の M が
+    ゼロ列を持つ場合に偽エントリを作る害が診断1で確認済み。
+    論文プロトコル(configs/paper_min_delta.yaml)では係数 0。
+
+    旧: A5Block条件(アンカーサポート)の明示的な正則化。
 
     「Mの各列 l は、他の列と共有されない一意なサポートインデックス k_l
     を持つ」という理論の仮定を、以下のexclusivityマージン損失で促す。
@@ -41,7 +47,11 @@ def anchor_support_loss(M, margin=0.1):
 
 def diagonal_persistence_loss(B, margin=0.1):
     """
-    Bにおけるアンカー条件の対応物。
+    [2026-07-19 理論改訂により理論上の根拠を喪失 — v4再現用にのみ残す]
+    アンカー系仮定の除去に伴い理論上は不要(anchor_support_loss と同様)。
+    論文プロトコル(configs/paper_min_delta.yaml)では係数 0。
+
+    旧: Bにおけるアンカー条件の対応物。
     Corollary 1のB版は「B_tauの対角成分が非ゼロであること」を要求する
     (論文Discussion: "the counterpart of Corollary 1 requires nonzero
     diagonal entries in B_tau")。

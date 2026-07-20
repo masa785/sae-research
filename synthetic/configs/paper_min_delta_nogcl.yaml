@@ -1,0 +1,23 @@
+# Ablation: paper_min_delta から GCL 損失のみを外した設定(Phase A 残タスク5)。
+# GCL の寄与を非線形エンコーダ設定で測るための対照条件。
+# スコアラー自体は構築される(gcl_score_form: k1)ため乱数消費順序は本条件と同一。
+
+length: 5
+domain_param_mode: scaleonly
+true_matrix_variant: a8_fixed
+domain_mu_range: 0.0
+domain_scale_low: 0.6
+domain_scale_high: 1.4
+h0_scale: 1.0
+num_domains: 8
+
+gcl_score_form: k1
+
+target_coeffs:
+  anchor_M: 0.0
+  anchor_B: 0.0
+  M_sparsity: 1.0e-5
+  B_sparsity: 1.0e-5
+  gcl: 0.0
+
+fix_version: paper_min_delta_v1_nogcl

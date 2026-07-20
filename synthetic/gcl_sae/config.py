@@ -66,8 +66,19 @@ class GCLSAEConfig:
     nonlinear_scale: float = 0.25
     # domain_mu_range: v1コメントでは0.05に縮小したが、その後の診断A
     # (mu_range スイープ、test5.py 参照)で「5.0 でないと GCL が学習
-    # しない」ことが確認されたため 5.0 が現在の確定値。
+    # しない」ことが確認されたため 5.0 とされた。ただし診断1(2026-07-19)で
+    # 構造復元には有害と判明し、理論改訂で位置変調自体が理論の前提を満たさない
+    # ことも確定。論文プロトコルでは scaleonly モード(mu=0)を使う。
     domain_mu_range: float = 5.0
+    # ドメインパラメータ生成モード: "shared"(v4再現) / "perdim" / "scaleonly"
+    # (論文プロトコル。理論改訂 2026-07-19 のスケール変調ラプラス k=1 と整合)
+    domain_param_mode: str = "shared"
+    # 真値行列: "paper"(原論文。A8違反あり、v4再現用) / "a8_fixed"(論文プロトコル。
+    # B の 0.6 エッジを h2→h1 から h3→h1 に移動して A8 を満たす。data.py 参照)
+    true_matrix_variant: str = "paper"
+    domain_scale_low: float = 0.6
+    domain_scale_high: float = 1.4
+    h0_scale: float = 1.0
 
     # --- 最適化 ---
     lr: float = 8e-3
@@ -81,6 +92,9 @@ class GCLSAEConfig:
     hidden_dim: int = 64
     M_mask: str = "off_diag"   # [v2修正1] NOTEARS運用のため off_diag
     M_scale: float = 2.0
+    # GCL スコアラーの形: "v4"(旧形、再現用) / "k1"(理論形 r = Σλ_i(u)|ε_i| + β(u) + α(ε)。
+    # docs/papers/定式化.md §5.1。u単独項・ε単独項がないと最適logitを表現できない)
+    gcl_score_form: str = "v4"
 
     # --- 損失係数・ウォームアップ ---
     target_coeffs: dict = field(default_factory=_default_target_coeffs)

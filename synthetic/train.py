@@ -24,7 +24,14 @@ from scipy.stats import special_ortho_group
 from tqdm import tqdm
 
 from gcl_sae.config import GCLSAEConfig
-from gcl_sae.data import generate_orthonormal_U, generate_synthetic_data
+from gcl_sae.data import (
+    check_sv_condition,
+    generate_orthonormal_U,
+    generate_synthetic_data,
+    make_domain_params,
+    make_true_matrices,
+)
+from gcl_sae.identifiability import check_a8_structural_minimality
 from gcl_sae.losses import (
     LossWeightScheduler,
     anchor_support_loss,
@@ -80,10 +87,29 @@ def main():
     # は旧 synthetic_gcl_v4_negsampling_fixed.py と同一に保つこと(再現性・等価性のため)。
     set_seed(cfg.seed)
 
-    B = np.array([[0.4, 0.6, 0], [0, 1, 0], [0, 0, 1]], dtype=np.float32)
-    M = np.array([[0, 0, 0], [cfg.w_inst, 0, 0], [0, cfg.w_inst, 0]], dtype=np.float32)
+    B, M = make_true_matrices(cfg.true_matrix_variant, w_inst=cfg.w_inst)
     A = special_ortho_group.rvs(3).astype(np.float32)
     U = generate_orthonormal_U(cfg.z_dim, cfg.h_dim)
+
+    # ドメインパラメータ(shared モードでは None/None → v4 と同一の乱数消費順序を保つ)
+    domain_mu, domain_scale = make_domain_params(
+        cfg.domain_param_mode, cfg.num_domains, cfg.h_dim,
+        mu_range=cfg.domain_mu_range,
+        scale_low=cfg.domain_scale_low, scale_high=cfg.domain_scale_high,
+    )
+
+    # --- 同定可能性の前提チェック(真値のみに依存。乱数は消費しない) ---
+    # A8(構造最小性): 部分縮約競合の全列挙による反証可能性チェック
+    a8_result = check_a8_structural_minimality(M, [B])
+    # SV条件(k=1): 自然パラメータ差分行列のランク検証
+    if domain_scale is not None:
+        sv_result = check_sv_condition(domain_scale)
+        status = "✓" if sv_result["ok"] else "✗"
+        print(f"[SV check] {status} rank={sv_result['rank']}/{sv_result['required_rank']}, "
+              f"num_domains={sv_result['num_domains']} (必要 {sv_result['required_domains']})")
+    else:
+        sv_result = None
+        print("[SV check] skip (shared モードは全成分共有のためSV条件を満たさない。v4再現用)")
 
     loss_scheduler = LossWeightScheduler(cfg.target_coeffs, cfg.warmup_start, cfg.warmup_end)
 
@@ -101,6 +127,7 @@ def main():
     model = OvercompleteTemporalCausalGCLSAE(
         x_dim=cfg.x_dim, h_dim=cfg.h_dim, z_dim=cfg.z_dim, U=U, num_domains=cfg.num_domains,
         hidden_dim=cfg.hidden_dim, topk=cfg.topk, M_mask=cfg.M_mask, M_scale=cfg.M_scale,
+        gcl_score_form=cfg.gcl_score_form,
     ).to(device)
 
     optimizer = torch.optim.Adam(model.parameters(), lr=cfg.lr, weight_decay=cfg.wd)
@@ -116,8 +143,12 @@ def main():
                     noise_type=cfg.noise_type, noise_scale=cfg.noise_scale, length=cfg.length,
                     num_domains=cfg.num_domains, nonlinear_scale=cfg.nonlinear_scale,
                     domain_mu_range=cfg.domain_mu_range,
+                    domain_mu=domain_mu, domain_scale=domain_scale, h0_scale=cfg.h0_scale,
                 )
-                X_batch, H_batch = batch["X"], batch["H"]
+                # length>1(burn-in)では最終2時刻のみを学習に使う
+                # (u/eps は最終時刻のものが返るため、最後の2時刻とペアが揃う。
+                #  estimate_prior は h[:,0], h[:,1] を使う設計なのでスライスで対応)
+                X_batch, H_batch = batch["X"][:, -2:, :], batch["H"][:, -2:, :]
                 U_batch = batch["u"]
 
                 optimizer.zero_grad()
@@ -263,12 +294,17 @@ def main():
         postprocess_metrics = run_lingam_postprocess(
             model, cfg, B, M, A, U, device, wandb_run,
             wandb_mode=args.wandb_mode, out_dir=out_dir,
+            domain_mu=domain_mu, domain_scale=domain_scale,
         )
 
     metrics = {
         "wandb_run_id": wandb_run.id,
         "final_step_metrics": history[-1] if history else None,
         "postprocess": postprocess_metrics,
+        "a8_check": {"a8_ok": a8_result["a8_ok"], "true_count": a8_result["true_count"],
+                     "num_checked": a8_result["num_checked"],
+                     "violations": a8_result["violations"]},
+        "sv_check": sv_result,
     }
     with open(os.path.join(out_dir, "metrics.json"), "w") as f:
         json.dump(metrics, f, indent=2, ensure_ascii=False)
