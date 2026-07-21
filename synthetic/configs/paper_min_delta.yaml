@@ -23,6 +23,14 @@
 #     2026-07-19 決定、RESEARCH_LOG 参照)
 #   - M_sparsity / B_sparsity を対称化 — 旧係数 (1e-5 vs 1e-8) の非対称 L1 は
 #     M→B 吸収(縮約形=誤った側)を選好するため
+#   - M_sparsity / B_sparsity = 1e-3 — 定式化.md §8 の同定保証 (ĥ = PD h + c) は
+#     「グローバル最適化(スパース最小解の選択)」を前提にしており、A8 もサポート数の
+#     最小性に依拠する。つまりスパース最小性は同定の駆動力そのもの。旧値 1e-5 は
+#     事実上ゼロで、h_hat に混合が残り(非対角/対角 0.214)、真の構造では eps が
+#     独立にならないため損失が真値を選ばなかった(2026-07-21 に特定)。
+#     1e-3 で混合 0.083 / B_err+M_err 0.383 / 後期劣化も消失。1e-2 は強すぎて崩壊。
+#     なお 1e-5 は原論文の値ではなく v4 由来の自前ハイパラなので、この変更は
+#     「原論文からの差分」の追加ではない。
 
 length: 5
 domain_param_mode: scaleonly
@@ -48,7 +56,7 @@ warmup_end:
 target_coeffs:
   anchor_M: 0.0
   anchor_B: 0.0
-  M_sparsity: 1.0e-5
-  B_sparsity: 1.0e-5
+  M_sparsity: 1.0e-3
+  B_sparsity: 1.0e-3
 
-fix_version: paper_min_delta_v1
+fix_version: paper_min_delta_v2

@@ -120,6 +120,13 @@ class GCLSAEConfig:
     # GCL スコアラーの形: "v4"(旧形、再現用) / "k1"(理論形 r = Σλ_i(u)|ε_i| + β(u) + α(ε)。
     # docs/papers/定式化.md §5.1。u単独項・ε単独項がないと最適logitを表現できない)
     gcl_score_form: str = "v4"
+    # このステップ数まで GCL 損失の勾配をエンコーダ・B・M へ流さない(スコアラーは学習する)。
+    # 係数 0 の warmup はスコアラーを恒久的に潰すため使えないので、逆伝播だけ切る方式にする。
+    gcl_detach_until: int = 0
+    # 診断用: B/M を真値で初期化する。学習を進めて真値から離れるなら
+    # 「損失の最適解が真値でない」ことの直接証拠になる(2026-07-21、後期劣化の切り分け)。
+    # 乱数消費順序は変えない(randn による初期化の後に上書きするだけ)。
+    init_BM_from_true: bool = False
 
     # --- 損失係数・ウォームアップ ---
     target_coeffs: dict = field(default_factory=_default_target_coeffs)

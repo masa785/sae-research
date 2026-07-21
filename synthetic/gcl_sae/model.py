@@ -174,7 +174,7 @@ class OvercompleteTemporalCausalGCLSAE(nn.Module):
         neg_loss = F.binary_cross_entropy_with_logits(neg_score, torch.zeros_like(neg_score))
         return pos_loss + neg_loss
 
-    def forward(self, x, u):
+    def forward(self, x, u, gcl_detach=False):
         batch_size, period, x_dim = x.shape
         z_hat_list, h_hat_list, x_hat_list = [], [], []
 
@@ -190,7 +190,11 @@ class OvercompleteTemporalCausalGCLSAE(nn.Module):
         x_hat = torch.stack(x_hat_list, dim=1)
 
         eps_hat = self.estimate_prior(h_hat)
-        gcl_loss = self.gcl_loss(eps_hat, u)
+        # gcl_detach: GCL 損失の勾配をエンコーダ・B・M へ流さず、スコアラーだけを学習させる。
+        # 学習初期に B/M が悪い値に入るとエンコーダを引きずって MCC が下がる悪循環が
+        # 起きる(2026-07-21、seed 47)。係数を 0 にする warmup はスコアラーを恒久的に
+        # 潰すため使えないので、代わりに逆伝播だけ切る。
+        gcl_loss = self.gcl_loss(eps_hat.detach() if gcl_detach else eps_hat, u)
 
         return {
             "x_hat": x_hat, "z_hat": z_hat, "h_hat": h_hat,

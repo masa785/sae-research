@@ -130,6 +130,15 @@ def main():
         gcl_score_form=cfg.gcl_score_form,
     ).to(device)
 
+    if cfg.init_BM_from_true:
+        # 診断用: B/M を真値に置く。get_M() は tanh(M)*M_scale なので M 側は逆変換する。
+        # 真値が最適解なら学習を進めても留まるはず。離れるなら損失の最適解が真値でない。
+        with torch.no_grad():
+            model.B.copy_(torch.tensor(B, dtype=torch.float32, device=device))
+            m_ratio = np.clip(M / cfg.M_scale, -0.999, 0.999)
+            model.M.copy_(torch.tensor(np.arctanh(m_ratio), dtype=torch.float32, device=device))
+        print("[init] B/M を真値で初期化した(診断モード)")
+
     optimizer = torch.optim.Adam(model.parameters(), lr=cfg.lr, weight_decay=cfg.wd)
 
     history = []
@@ -156,7 +165,8 @@ def main():
                 X_batch = torch.tensor(X_batch, dtype=torch.float32).to(device)
                 U_batch = torch.tensor(U_batch, dtype=torch.long).to(device)
 
-                outputs = model(X_batch, U_batch)
+                outputs = model(X_batch, U_batch,
+                                gcl_detach=step < cfg.gcl_detach_until)
                 Z_hat_batch = outputs["z_hat"]
                 H_hat_batch = outputs["h_hat"]
                 X_hat_batch = outputs["x_hat"]

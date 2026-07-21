@@ -16,8 +16,8 @@ gcl_score_form: k1
 target_coeffs:
   anchor_M: 0.0
   anchor_B: 0.0
-  M_sparsity: 1.0e-5
-  B_sparsity: 1.0e-5
+  M_sparsity: 1.0e-3
+  B_sparsity: 1.0e-3
   gcl: 0.0
 
-fix_version: paper_min_delta_v1_nogcl
+fix_version: paper_min_delta_v2_nogcl
