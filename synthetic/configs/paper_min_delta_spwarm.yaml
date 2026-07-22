@@ -1,0 +1,42 @@
+# paper_min_delta (v2) + M/B_sparsity の warmup。
+#
+# 背景 (2026-07-21): L1 を 1e-5 → 1e-3 に上げてスパース最小性を効かせると同定は
+# 改善するが、強い L1 が初期からかかると B/M が悪い解に押し込まれ、それがエンコーダを
+# 引きずって MCC が下がる悪循環に入る seed がある (100k×5seeds で s47 が sum 1.343 /
+# 混合 0.305 と質的に失敗)。M/B_sparsity を 0→10k で線形導入すると s47 が
+# MCC 0.9977 / sum 0.470 まで回復した (単独 seed の結果)。本 config は 5 seeds での
+# 検証用。良ければ paper_min_delta 本体に反映する。
+#
+# GCL とは異なり B/M は他の損失からも勾配を受けるため、warmup 中に係数 0 でも
+# 潰れて復帰不能にはならない (GCL スコアラーの停留点問題とは別物)。
+# 本命視した gcl_detach_until は部分的な改善にとどまったため採用しない。
+
+length: 5
+domain_param_mode: scaleonly
+true_matrix_variant: a8_fixed
+domain_mu_range: 0.0
+domain_scale_low: 0.6
+domain_scale_high: 1.4
+h0_scale: 1.0
+num_domains: 8
+
+gcl_score_form: k1
+
+# GCL は warmup せず最初からフル係数 (詳細は paper_min_delta.yaml)。
+# M/B_sparsity のみ 0→10k で線形導入する。
+warmup_start:
+  gcl: 0
+  M_sparsity: 0
+  B_sparsity: 0
+warmup_end:
+  gcl: 0
+  M_sparsity: 10000
+  B_sparsity: 10000
+
+target_coeffs:
+  anchor_M: 0.0
+  anchor_B: 0.0
+  M_sparsity: 1.0e-3
+  B_sparsity: 1.0e-3
+
+fix_version: paper_min_delta_v2_spwarm
