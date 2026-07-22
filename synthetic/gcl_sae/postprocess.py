@@ -151,9 +151,16 @@ def run_lingam_postprocess(model, cfg, B, M, A, U, device, wandb_run, wandb_mode
     B_lingam_fig = create_matrix_figure(np.abs(B_lingam_corrected), title="B matrix (LiNGAM corrected)", vmin=0, vmax=1)
     M_lingam_fig = create_matrix_figure(np.abs(M_lingam_corrected), title="M matrix (LiNGAM corrected)", vmin=0, vmax=1)
 
+    # MCC ヒートマップ: |corr(h_true, h_hat)| を Hungarian 対応付け順に列を並べ替え、
+    # 対角が一致ペアの相関(= MCC の各成分)になるようにする。
+    cc_matched = mcc_dict_final["cc"][:, mcc_dict_final["col_ind"]]
+    mcc_fig = create_matrix_figure(
+        cc_matched, title=f"MCC heatmap (MCC={mcc_dict_final['mcc']:.4f})", vmin=0, vmax=1)
+
     if out_dir is not None:
         B_lingam_fig.savefig(os.path.join(out_dir, "B_matrix_lingam_corrected.png"), dpi=150)
         M_lingam_fig.savefig(os.path.join(out_dir, "M_matrix_lingam_corrected.png"), dpi=150)
+        mcc_fig.savefig(os.path.join(out_dir, "MCC_heatmap.png"), dpi=150)
 
     wandb_run_post = wandb.init(
         project=cfg.wandb_project,
@@ -164,6 +171,7 @@ def run_lingam_postprocess(model, cfg, B, M, A, U, device, wandb_run, wandb_mode
     wandb_run_post.log({
         "postprocess/B_matrix_lingam_corrected": wandb.Image(B_lingam_fig),
         "postprocess/M_matrix_lingam_corrected": wandb.Image(M_lingam_fig),
+        "postprocess/MCC_heatmap": wandb.Image(mcc_fig),
         "postprocess/noise_independence_off_diag_corr": off_diag_corr,
         "postprocess/lingam_reliable": lingam_reliable,
         "postprocess/mcc_reliable": mcc_reliable,
@@ -175,7 +183,7 @@ def run_lingam_postprocess(model, cfg, B, M, A, U, device, wandb_run, wandb_mode
         "postprocess/final_mcc": mcc_dict_final["mcc"],
     })
     wandb_run_post.finish()
-    plt.close(B_lingam_fig); plt.close(M_lingam_fig)
+    plt.close(B_lingam_fig); plt.close(M_lingam_fig); plt.close(mcc_fig)
     print("\nLiNGAM後処理が完了しました。")
 
     return {
