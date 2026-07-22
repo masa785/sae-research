@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>数値結果 — GCL-SAE 研究レポート</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html">GCL-SAE <span>研究レポート</span></a>
+    <nav class="nav">
+      <a href="index.html">現在地</a>
+      <a href="method.html">手法と理論</a>
+      <a href="timeline.html">実験の歩み</a>
+      <a href="findings.html">発見の総括</a>
+      <a href="results.html" aria-current="page">数値結果</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+<div class="page-head">
+  <div class="eyebrow">数値結果</div>
+  <h1>実測値の一覧</h1>
+  <p class="lede">
+    すべて実測値。<code>sum</code> は B_err + M_err(小さいほど良い)、
+    <code>混合</code> は ĥ = L·h と推定した L の非対角和 / 対角和(0 が理想)。
+    特記なき条件は <code>paper_min_delta.yaml</code>。
+  </p>
+</div>
+
+<div class="toc">
+  <span class="label">このページの内容</span>
+  <ol>
+    <li><a href="#multiseed">マルチシード統計(100k × 5)</a></li>
+    <li><a href="#sparsity">スパース係数スイープ</a></li>
+    <li><a href="#localmin">初期局所解の対策</a></li>
+    <li><a href="#ablation">GCL ablation</a></li>
+    <li><a href="#mixing">混合と損失の直接比較</a></li>
+    <li><a href="#sweeps">否定に終わったスイープ</a></li>
+    <li><a href="#oracle">オラクル検証(2026-07-19)</a></li>
+  </ol>
+</div>
+
+<section>
+<h2 id="multiseed">1. マルチシード統計(L1 = 1e-3、100k steps)</h2>
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>seed</th><th class="num">MCC</th><th class="num">最終 sum</th><th class="num">最良 sum</th><th class="num">最良 step</th><th class="num">混合</th><th>DoD</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>44</td><td class="num">0.9990</td><td class="num">0.406</td><td class="num">0.286</td><td class="num">70,200</td><td class="num">0.060</td><td class="ok">✓</td></tr>
+    <tr><td>45</td><td class="num">0.9987</td><td class="num">0.302</td><td class="num">0.190</td><td class="num">23,100</td><td class="num">0.033</td><td class="ok">✓</td></tr>
+    <tr><td>46</td><td class="num">0.9930</td><td class="num">0.523</td><td class="num">0.446</td><td class="num">76,100</td><td class="num">0.051</td><td class="ng">✗</td></tr>
+    <tr><td>47</td><td class="num">0.9754</td><td class="num">1.343</td><td class="num">1.206</td><td class="num">90,700</td><td class="num">0.305</td><td class="ng">✗</td></tr>
+    <tr><td>48</td><td class="num">0.9989</td><td class="num">0.362</td><td class="num">0.263</td><td class="num">16,200</td><td class="num">0.052</td><td class="ok">✓</td></tr>
+    <tr><td><strong>平均</strong></td><td class="num"><strong>0.9930</strong><br><span class="small muted">± 0.0101</span></td>
+        <td class="num"><strong>0.587</strong><br><span class="small muted">± 0.430</span></td>
+        <td class="num">—</td><td class="num">—</td><td class="num">—</td><td><strong>3 / 5</strong></td></tr>
+  </tbody>
+  <caption>DoD は MCC ≥ 0.9 かつ sum ≤ 0.5。s46 は惜しく、s47 は初期局所解による質的な失敗。</caption>
+</table>
+</div>
+
+<h3>SV 条件の条件数(データ側で失敗を説明できるかの確認)</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>seed</th><th class="num">rank</th><th class="num">σ<sub>min</sub></th><th class="num">条件数</th><th>結果</th></tr></thead>
+  <tbody>
+    <tr><td>44</td><td class="num">3/3</td><td class="num">0.2671</td><td class="num">6.931</td><td class="ok">成功</td></tr>
+    <tr><td>45</td><td class="num">3/3</td><td class="num">0.4395</td><td class="num">2.559</td><td class="ok">成功</td></tr>
+    <tr><td>46</td><td class="num">3/3</td><td class="num">0.2329</td><td class="num">4.653</td><td>惜しい</td></tr>
+    <tr><td>47</td><td class="num">3/3</td><td class="num">0.2773</td><td class="num">3.115</td><td class="ng">失敗</td></tr>
+    <tr><td>48</td><td class="num">3/3</td><td class="num">0.2949</td><td class="num">5.687</td><td class="ok">成功</td></tr>
+  </tbody>
+  <caption>失敗した s47 の条件数はむしろ良好で、条件数と結果に相関がない。データ側では説明できない。</caption>
+</table>
+</div>
+</section>
+
+<section>
+<h2 id="sparsity">2. スパース係数スイープ(seed 44、30k)</h2>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>M/B_sparsity</th><th class="num">混合</th><th class="num">sum</th><th class="num">MCC</th><th>後期劣化</th></tr></thead>
+  <tbody>
+    <tr><td>1e-5(旧設定)</td><td class="num">0.214</td><td class="num">1.385</td><td class="num">0.991</td><td class="ng">あり</td></tr>
+    <tr><td>1e-4</td><td class="num">0.168</td><td class="num">1.072</td><td class="num">0.993</td><td class="ng">あり</td></tr>
+    <tr><td><strong>1e-3(採用)</strong></td><td class="num"><strong>0.083</strong></td><td class="num"><strong>0.383</strong></td><td class="num"><strong>0.998</strong></td><td class="ok">消失(単調改善)</td></tr>
+    <tr><td>1e-2</td><td class="num">0.374</td><td class="num">1.450</td><td class="num">0.815</td><td class="ng">崩壊</td></tr>
+  </tbody>
+  <caption>係数を上げる → 混合が減る → 誤差が下がり劣化も消える、という連鎖。1e-2 は強すぎて MCC ごと崩壊。</caption>
+</table>
+</div>
+</section>
+
+<section>
+<h2 id="localmin">3. 初期局所解の対策(失敗 seed 47、30k)</h2>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>条件</th><th class="num">最良 sum</th><th class="num">最終 sum</th><th class="num">MCC</th></tr></thead>
+  <tbody>
+    <tr><td>base</td><td class="num">1.240</td><td class="num">1.509</td><td class="num">0.931</td></tr>
+    <tr><td>GCL detach 5k</td><td class="num">1.014</td><td class="num">1.180</td><td class="num">0.919</td></tr>
+    <tr><td><strong>sparsity warmup 10k</strong></td><td class="num"><strong>0.470</strong></td><td class="num"><strong>0.520</strong></td><td class="num"><strong>0.9977</strong></td></tr>
+  </tbody>
+  <caption>強い L1 を初期からかけると B/M が悪い解に押し込まれる。warmup が決定打。5 seeds 検証は未実施。</caption>
+</table>
+</div>
+
+<h3>失敗の初期挙動(seed 44 との比較)</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th class="num">step</th><th class="num">s44 MCC</th><th class="num">s44 recon</th><th class="num">s47 MCC</th><th class="num">s47 recon</th></tr></thead>
+  <tbody>
+    <tr><td class="num">300</td><td class="num">0.7839</td><td class="num">0.0187</td><td class="num">0.8868</td><td class="num">0.0088</td></tr>
+    <tr><td class="num">600</td><td class="num">0.9256</td><td class="num">0.0034</td><td class="num">0.9059</td><td class="num">0.0025</td></tr>
+    <tr><td class="num">1200</td><td class="num">0.9773</td><td class="num">0.0031</td><td class="num">0.8946</td><td class="num">0.0018</td></tr>
+    <tr><td class="num">2100</td><td class="num">0.9917</td><td class="num">0.0045</td><td class="num">0.8598</td><td class="num">0.0028</td></tr>
+    <tr><td class="num">3000</td><td class="num">0.9933</td><td class="num">0.0033</td><td class="num">0.8398</td><td class="num">0.0206</td></tr>
+  </tbody>
+  <caption>s47 は再構成が健全なのに MCC が 600 step をピークに下降する。B/M の悪化がエンコーダを引きずっている。</caption>
+</table>
+</div>
+</section>
+
+<section>
+<h2 id="ablation">4. GCL ablation(warmup 修正後、50k × 3 seeds、L1 = 1e-5 時点)</h2>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>条件</th><th>seed</th><th class="num">MCC</th><th class="num">B_err</th><th class="num">M_err</th><th class="num">sum</th></tr></thead>
+  <tbody>
+    <tr><td rowspan="3">GCL あり</td><td>44</td><td class="num">0.990</td><td class="num">0.747</td><td class="num">0.658</td><td class="num"><strong>1.405</strong></td></tr>
+    <tr><td>45</td><td class="num">0.977</td><td class="num">0.737</td><td class="num">0.821</td><td class="num"><strong>1.558</strong></td></tr>
+    <tr><td>46</td><td class="num">0.983</td><td class="num">1.183</td><td class="num">0.913</td><td class="num"><strong>2.096</strong></td></tr>
+    <tr><td rowspan="3" class="muted">GCL なし</td><td>44</td><td class="num">0.947</td><td class="num">1.488</td><td class="num">1.514</td><td class="num">3.001</td></tr>
+    <tr><td>45</td><td class="num">0.946</td><td class="num">1.394</td><td class="num">1.589</td><td class="num">2.982</td></tr>
+    <tr><td>46</td><td class="num">0.968</td><td class="num">1.284</td><td class="num">1.242</td><td class="num">2.526</td></tr>
+  </tbody>
+  <caption>3/3 seeds で GCL 有りが優位。ただし L1 = 1e-3 での再検証が必要(次の課題)。</caption>
+</table>
+</div>
+
+<div class="callout bad">
+  <span class="label">修正前の無効な ablation</span>
+  warmup 修正前は GCL 有りの条件でも <code>gcl_loss</code> が全 run で <strong>1.3863 = ln(4)</strong>
+  に張り付いており、実質「off 対 off」の比較だった(sum 2.52〜3.08、両条件で差なし)。
+  修正後は 1.32〜1.36 まで下がる。
+</div>
+</section>
+
+<section>
+<h2 id="mixing">5. 混合の測定と損失の直接比較(seed 44)</h2>
+
+<h3>ĥ = L·h の当てはめ</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>設定</th><th class="num">R²</th><th class="num">混合</th><th class="num">補正なし sum</th><th class="num">L 補正後 sum</th></tr></thead>
+  <tbody>
+    <tr><td>L1 = 1e-5</td><td class="num">0.999</td><td class="num">0.214</td><td class="num">1.385</td><td class="num">1.264</td></tr>
+    <tr><td>L1 = 1e-4</td><td class="num">—</td><td class="num">0.168</td><td class="num">1.072</td><td class="num">0.833</td></tr>
+    <tr><td>L1 = 1e-3</td><td class="num">—</td><td class="num">0.083</td><td class="num">0.383</td><td class="num">0.334</td></tr>
+  </tbody>
+  <caption>R² 0.999 なので非線形歪みはない。L で補正しても誤差が残る = 学習された B/M は ĥ 空間の正しい構造ですらない。</caption>
+</table>
+</div>
+
+<h3>真値相当と学習解の損失比較(L1 = 1e-5 時点)</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>構造</th><th class="num">GCL 損失</th><th class="num">ε 独立性(最大 |corr|)</th><th class="num">真の ε との相関</th></tr></thead>
+  <tbody>
+    <tr><td>真値を ĥ 空間へ写像</td><td class="num">1.3359</td><td class="num"><strong>0.3356</strong></td><td class="num">0.998 / 0.998 / 0.998</td></tr>
+    <tr><td>学習解</td><td class="num"><strong>1.3329</strong></td><td class="num">0.0549</td><td class="num">0.992 / 0.981 / 0.973</td></tr>
+  </tbody>
+  <caption>真の ε との相関 0.998 から L 写像は正しい。混合のせいで真値相当の ε が相関を持ち、損失はそれを嫌って真値を捨てる。</caption>
+</table>
+</div>
+
+<h3>真値初期化(seed 44、30k)</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th class="num">step</th><th class="num">sum</th><th>備考</th></tr></thead>
+  <tbody>
+    <tr><td class="num">0</td><td class="num">0.168</td><td>真値そのもの</td></tr>
+    <tr><td class="num">200</td><td class="num">2.824</td><td>即座に離れる</td></tr>
+    <tr><td class="num">6,000</td><td class="num">1.277</td><td>ここが最良</td></tr>
+    <tr><td class="num">30,000</td><td class="num">1.777</td><td>通常学習と同じ劣化パターン</td></tr>
+  </tbody>
+  <caption>真値から始めても離れて同じ場所に落ち着く = 損失の最適解が真値ではない。</caption>
+</table>
+</div>
+</section>
+
+<section>
+<h2 id="sweeps">6. 否定に終わったスイープ(すべて seed 44、30k)</h2>
+
+<div class="grid cols-2">
+  <div>
+    <h3>損失構成の ablation</h3>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>条件</th><th class="num">最良</th><th class="num">最終</th></tr></thead>
+      <tbody>
+        <tr><td><strong>base</strong></td><td class="num"><strong>0.765</strong></td><td class="num">1.358</td></tr>
+        <tr><td>kl_div = 0</td><td class="num">2.150</td><td class="num">2.320</td></tr>
+        <tr><td>notears = 0</td><td class="num">1.333</td><td class="num">1.765</td></tr>
+        <tr><td>M,B_sparsity = 0</td><td class="num">0.978</td><td class="num">1.517</td></tr>
+        <tr><td>z_sparsity = 0</td><td class="num">0.915</td><td class="num">1.525</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+
+  <div>
+    <h3>kl_div 係数</h3>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>係数</th><th class="num">最良</th></tr></thead>
+      <tbody>
+        <tr><td>0.3</td><td class="num">1.548</td></tr>
+        <tr><td><strong>0.1(現行)</strong></td><td class="num"><strong>0.765</strong></td></tr>
+        <tr><td>0.03</td><td class="num">1.158</td></tr>
+        <tr><td>0.01</td><td class="num">1.883</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+
+  <div>
+    <h3>学習率</h3>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>lr</th><th class="num">最良</th></tr></thead>
+      <tbody>
+        <tr><td><strong>8e-3(現行)</strong></td><td class="num"><strong>0.765</strong></td></tr>
+        <tr><td>3e-3</td><td class="num">1.163</td></tr>
+        <tr><td>1e-3</td><td class="num">1.486</td></tr>
+        <tr><td>3e-4</td><td class="num">2.318</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+
+  <div>
+    <h3>burn-in 長</h3>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>length</th><th class="num">最良</th><th class="num">MCC</th></tr></thead>
+      <tbody>
+        <tr><td><strong>5(現行)</strong></td><td class="num"><strong>0.765</strong></td><td class="num">0.992</td></tr>
+        <tr><td>10</td><td class="num">1.047</td><td class="num">0.987</td></tr>
+        <tr><td>20</td><td class="num">2.418</td><td class="num">0.717</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+
+<h3>ドメイン変調のスケール範囲</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>範囲</th><th class="num">GCL 損失</th><th class="num">混合</th><th class="num">sum</th></tr></thead>
+  <tbody>
+    <tr><td><strong>[0.6, 1.4](現行)</strong></td><td class="num">1.320</td><td class="num"><strong>0.214</strong></td><td class="num"><strong>1.385</strong></td></tr>
+    <tr><td>[0.3, 2.5]</td><td class="num">1.125</td><td class="num">0.501</td><td class="num">3.033</td></tr>
+    <tr><td>[0.2, 4.0]</td><td class="num">1.023</td><td class="num">0.227</td><td class="num">1.776</td></tr>
+  </tbody>
+  <caption>変調を強めるほど GCL 損失は下がる(識別は学習できている)のに混合は減らない。GCL は混合を検出できない。</caption>
+</table>
+</div>
+</section>
+
+<section>
+<h2 id="oracle">7. オラクル検証(2026-07-19、エンコーダなし、10k × 3 seeds)</h2>
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>seed</th><th>条件</th><th class="num">B_err</th><th class="num">M_err</th><th class="num">合計</th><th class="num">ε 復元相関</th><th class="num">独立性</th><th>復元</th></tr>
+  </thead>
+  <tbody>
+    <tr><td rowspan="2">44</td><td>GCL あり</td><td class="num">0.141</td><td class="num">0.101</td><td class="num"><strong>0.241</strong></td><td class="num">0.998</td><td class="num">0.032</td><td class="ok">✓</td></tr>
+    <tr><td class="muted">GCL なし</td><td class="num">0.184</td><td class="num">0.168</td><td class="num">0.352</td><td class="num">0.999</td><td class="num">0.031</td><td class="ng">✗</td></tr>
+    <tr><td rowspan="2">45</td><td>GCL あり</td><td class="num">0.120</td><td class="num">0.105</td><td class="num"><strong>0.225</strong></td><td class="num">0.999</td><td class="num">0.025</td><td class="ok">✓</td></tr>
+    <tr><td class="muted">GCL なし</td><td class="num">0.174</td><td class="num">0.143</td><td class="num">0.316</td><td class="num">0.999</td><td class="num">0.027</td><td class="ng">✗</td></tr>
+    <tr><td rowspan="2">46</td><td>GCL あり</td><td class="num">0.133</td><td class="num">0.119</td><td class="num"><strong>0.252</strong></td><td class="num">0.998</td><td class="num">0.044</td><td class="ok">✓</td></tr>
+    <tr><td class="muted">GCL なし</td><td class="num">0.162</td><td class="num">0.137</td><td class="num">0.299</td><td class="num">0.999</td><td class="num">0.041</td><td class="ok">✓</td></tr>
+  </tbody>
+  <caption>オラクル(真の h を直接与える)での参照値。本学習の目標水準の基準になっている。</caption>
+</table>
+</div>
+
+<h3>最小差分プロトコルの確定(オラクル、seed 44)</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>設定</th><th class="num">B_err</th><th class="num">M_err</th><th>判定</th></tr></thead>
+  <tbody>
+    <tr><td>scaleonly, length = 1</td><td class="num">4.80</td><td class="num">0.54</td><td class="ng">✗ h<sub>0</sub> 分散不足で B 識別不能</td></tr>
+    <tr><td>scaleonly, length = 2</td><td class="num">0.21</td><td class="num">—</td><td>改善</td></tr>
+    <tr><td><strong>scaleonly, length = 5, anchor 無効</strong></td><td class="num"><strong>0.150</strong></td><td class="num"><strong>0.130</strong></td><td class="ok">✓ 復元</td></tr>
+  </tbody>
+</table>
+</div>
+</section>
+
+<footer class="foot">
+  結果は <code>results/synthetic/</code> と wandb project <code>overcomplete-temporal-causal-gcl-sae</code> に保存。
+  一部の切り分け診断は一時ディレクトリで実行したため、数値のみを本表に記録している。
+</footer>
+
+</main>
+</body>
+</html>

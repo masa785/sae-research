@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>発見の総括 — GCL-SAE 研究レポート</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html">GCL-SAE <span>研究レポート</span></a>
+    <nav class="nav">
+      <a href="index.html">現在地</a>
+      <a href="method.html">手法と理論</a>
+      <a href="timeline.html">実験の歩み</a>
+      <a href="findings.html" aria-current="page">発見の総括</a>
+      <a href="results.html">数値結果</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+<div class="page-head">
+  <div class="eyebrow">発見の総括</div>
+  <h1>論文に効く順に並べた知見</h1>
+  <p class="lede">
+    確定した知見を重要度順に整理する。あわせて、検証して<strong>否定した仮説</strong>も残す。
+    どこを探索し尽くしたかの記録は、同じ道を二度たどらないための資産になる。
+  </p>
+</div>
+
+<div class="toc">
+  <span class="label">このページの内容</span>
+  <ol>
+    <li><a href="#sparse">スパース最小性が同定の駆動力</a></li>
+    <li><a href="#theory">理論側の知見</a></li>
+    <li><a href="#impl">実装・実験設計の知見</a></li>
+    <li><a href="#method">方法論の教訓</a></li>
+    <li><a href="#rejected">否定した仮説</a></li>
+    <li><a href="#open">未解決の課題</a></li>
+  </ol>
+</div>
+
+<section>
+<h2 id="sparse">1. スパース最小性が同定の駆動力</h2>
+
+<div class="callout key">
+  <span class="label">中心的な発見(2026-07-21)</span>
+  同定可能性の主張は「グローバル最適化(<strong>スパース最小解の選択</strong>)」を前提にしており、
+  A8 もサポート数の最小性に依拠している。<strong>スパース正則化は単なる補助ではなく、
+  同定そのものを駆動する仮定の一部</strong>である。
+</div>
+
+<p>因果の連鎖はこう繋がっていた:</p>
+<ol>
+  <li>L1 係数が弱すぎる(1e-5、事実上ゼロ)</li>
+  <li>→ ĥ に混合が残る(非対角/対角 <strong>0.214</strong>)</li>
+  <li>→ 混合された表現では、真の構造を使うと ε 成分間に <strong>0.336</strong> の相関が出る</li>
+  <li>→ 独立性を要求する損失にとって真値相当は「悪い解」に見え、混合を ε 側で打ち消す偽解のほうが GCL 損失も低い</li>
+  <li>→ <strong>損失は正常に働いた上で真値を捨てる</strong>。学習が進むほど独立性が高まり真値から遠ざかる(後期劣化)</li>
+</ol>
+
+<p>
+係数を 1e-3 にすると混合が 0.083 まで下がり、構造復元は 1.385 → 0.383 に改善して劣化も消えた。
+1e-2 では強すぎて MCC ごと崩壊する(0.815)ので、適正な範囲がある。
+</p>
+
+<div class="callout warn">
+  <span class="label">副作用と対策</span>
+  1e-3 は 1e-5 の 100 倍なので、<strong>初期からかけると B/M が悪い解に押し込まれ</strong>、
+  それがエンコーダを引きずって MCC が下がる悪循環を生む seed がある(5 seeds 中 1 つ)。
+  M/B_sparsity の warmup(0 → 10k で線形導入)で失敗 seed は MCC 0.9977 まで回復した。
+  GCL と違い B/M は他の損失からも勾配を受けるため、warmup しても潰れて復帰不能にはならない。
+</div>
+
+<p class="small muted">
+  論文的な意味: 「原論文の係数設定では非線形設定における同定条件が実効的に満たされない」という
+  指摘自体が貢献になりうる。なお 1e-5 は原論文の値ではなく v4 由来の自前ハイパラ。
+</p>
+</section>
+
+<section>
+<h2 id="theory">2. 理論側の知見</h2>
+<ol class="findings">
+  <li><strong>非線形 GCL-SAE の同定可能性は「符号付き置換まで」。</strong>
+    仮定 A1–A8 のもと ĥ = PD·h + c、M̂ = (PD) M (PD)<sup>−1</sup>。P = I はラベル規約であり
+    同定の主張ではない(非線形観測では観測側にラベルを固定する構造がないため)。</li>
+
+  <li><strong>M↔B 縮約不定性の反例と A8 の必要性。</strong>
+    瞬間因果 M をラグ側 B に押し込んだ縮約形が同じ観測分布を与えうる。
+    線形の先行研究では観測側アンカーが排除していたもので、<strong>非線形化に固有の不定性</strong>。
+    「非線形拡張の代償」の特徴付けとして、理論パートの独立した貢献になり得る。</li>
+
+  <li><strong>識別器の関数形は理論が指定する。</strong>
+    BCE の最適 logit は密度比なので、u 変調項に加えて β(u)(分配関数)と α(ε̂)
+    (基底測度・周辺密度・観測ヤコビアン)が必要。この 2 項を欠く識別器では
+    「観測写像のヤコビアンは GCL に吸収される」という証明の論法が成立しない。</li>
+
+  <li><strong>位置変調ラプラスは指数型分布族ではない。</strong>
+    log 密度の折れ点が u に依存するため固定十分統計量を持たず、前提 A2 と自己矛盾する。
+    μ = 0・スケール変調のみに統一した結果、<strong>必要ドメイン数が 2m+1 → m+1 に緩和</strong>された。
+    実験でも位置変調は有害だったので、理論と実験の要請が一致した。</li>
+</ol>
+</section>
+
+<section>
+<h2 id="impl">3. 実装・実験設計の知見</h2>
+<ol class="findings">
+  <li><strong>ベンチマークの真値は同定可能性の前提を検証してから使う。</strong>
+    原論文の真値ですら非線形設定では A8 に違反していた。検証手続き
+    (<code>identifiability.py</code>)自体を論文の実験セクションに書ける。</li>
+
+  <li><strong>係数 0 の warmup は、対称性のある識別器を不可逆に壊す。</strong>
+    「モジュールを止める」のではなく「weight_decay だけを効かせる」ため、
+    GCL スコアラーはパラメータが 0 に潰れ、正例と負例の勾配が打ち消し合うゼロ勾配停留点に固着する。
+    止めたいのが逆伝播なら、係数ではなく<strong>勾配を切る</strong>(<code>gcl_detach_until</code>)。</li>
+
+  <li><strong>GCL は表現の混合を検出できない。</strong>
+    ĥ に混合があっても (M, B) 側で辻褄を合わせられるため、GCL 損失を下げても混合は減らない。
+    <strong>同定を担保するのは GCL 単独ではなくスパース最小性との組み合わせ</strong>である、
+    という構図が実験から見えた。</li>
+
+  <li><strong>ノイズは「μ = 0・per-dim スケール変調」一択。</strong>
+    全成分共有のドメインパラメータは SV 条件のランクを満たさず、判別器が成分の混ぜ替えを検出できない。</li>
+
+  <li><strong>スパース正則化係数の非対称は不定性の解消方向を歪める。</strong>
+    L0 理論(構造最小性)を L1 で代理する際、M/B の係数比がタイブレークの向きを決めてしまう。</li>
+
+  <li><strong>YAML の重複キーは黙って後勝ちになる。</strong>
+    既存 config への追記で派生設定を作ると、ブロックごと差し替わって係数が既定値に戻る事故が起きた。
+    <code>from_yaml</code> で重複キーを検出して例外にする対策を入れた。</li>
+</ol>
+</section>
+
+<section>
+<h2 id="method">4. 方法論の教訓</h2>
+<ol class="findings">
+  <li><strong>中間指標だけで設計判断をしない。</strong>
+    <code>domain_mu_range = 5.0</code> は判別器の損失低下だけを見た判断で、構造復元にはむしろ有害だった。
+    「<code>gcl_loss</code> &lt; chance × 0.7 なら学習成功」という判定基準も、寄与の有無と一致しない
+    (1.32〜1.36 でも寄与は出る。一方 <strong>ln(4) = 1.3863 ちょうどは完全未学習</strong>のサインで、
+    この区別が実務上重要)。</li>
+
+  <li><strong>オンライン生成なら過学習はありえない、という論理を使う。</strong>
+    データを毎ステップ生成し直しているのに学習が進むほど誤差が増えるなら、
+    それは<strong>損失の最適解が真値でない</strong>ことを意味する。この論法が原因究明の転換点になった。</li>
+
+  <li><strong>真値初期化は最適解の位置を直接測る道具。</strong>
+    真値から始めて離れていくなら「真値は最適解でない」の証明、留まるなら「最適化の問題」への切り分け。
+    ハイパラの総当たりより情報量が高い。</li>
+
+  <li><strong>評価指標が吸収している不定性を疑う。</strong>
+    MCC は成分ごとに正規化するのでスケールにも単調な歪みにも寛容。
+    MCC 0.99 と構造復元 1.4 が同居していたら、指標が何を見ていないかを確認する。
+    (今回は測定した結果、指標の問題は 14% だけで主因ではなかった。)</li>
+</ol>
+</section>
+
+<section>
+<h2 id="rejected">5. 否定した仮説</h2>
+<p class="small muted">
+  後期劣化の原因究明で潰した候補。どれも「もっともらしいが実測で否定された」もので、
+  再訪しないための記録。
+</p>
+<ul class="reject">
+  <li><span class="h">kl_div の縮小バイアス</span> — 係数スイープ(0.3 / 0.1 / 0.03 / 0.01)で
+    現行の 0.1 が最良。上下どちらも悪化するため、この方向の対策は不要。</li>
+  <li><span class="h">損失構成のどれか一つが犯人</span> — kl_div / notears / M,B_sparsity / z_sparsity を
+    個別に切ったが、すべて base が最良で劣化も消えない。kl_div と notears は切ると大幅悪化(必要)。</li>
+  <li><span class="h">学習率が高すぎる(彷徨い)</span> — 3e-3 / 1e-3 / 3e-4 いずれも悪化。8e-3 が最良。</li>
+  <li><span class="h">burn-in 長が足りない</span> — length 10 は悪化、20 は MCC 0.717 まで崩壊。
+    劣化も消えず最良点が後ろ倒しになるだけ。length = 5 が最良。</li>
+  <li><span class="h">評価指標のスケール不定性</span> — 成分ごとのスケール比は実在する(max/min 1.49)が、
+    補正しても誤差の 14% しか説明できない。残りは本物の推定誤差。</li>
+  <li><span class="h">ĥ と h の関係が非線形に歪んでいる</span> — 線形当てはめの R² = 0.999 で、
+    非線形歪みは無視できる。</li>
+  <li><span class="h">ドメイン変調が弱いから混合が残る</span> — スケール範囲を広げると GCL 損失は下がる
+    (1.32 → 1.02)のに混合は減らない。[0.3, 2.5] ではむしろ混合が倍増した。</li>
+  <li><span class="h">失敗 seed は SV 条件の条件数が悪い</span> — 失敗した s47 の条件数は 3.115 で
+    5 seeds 中 2 番目に<strong>良い</strong>(成功した s44 は 6.931)。データ側では説明できない。</li>
+  <li><span class="h">GCL の逆伝播を初期に切れば局所解を回避できる</span> — 部分的な改善にとどまった
+    (1.240 → 1.014)。決定打は sparsity warmup(→ 0.470)だった。</li>
+</ul>
+</section>
+
+<section>
+<h2 id="open">6. 未解決の課題</h2>
+<div class="grid cols-2">
+  <div class="card">
+    <h3>L1 = 1e-3 での GCL ablation</h3>
+    <p class="small">
+      GCL 必要性の実証は L1 = 1e-5 時点の比較。スパース最小性が同定を駆動すると判明した以上、
+      <strong>1e-3 では GCL の寄与が薄れる可能性</strong>があり、貢献ストーリーに直結する。
+      逆に差が残れば「スパース性と GCL の両方が必要」を強い証拠つきで主張できる。
+    </p>
+  </div>
+  <div class="card">
+    <h3>seed 間分散の大きさ</h3>
+    <p class="small">
+      100k × 5 seeds で 0.587 ± 0.430。分散が大きいままだと ablation の分解能が足りない。
+      sparsity warmup で失敗 seed を救えるかの検証が先。
+    </p>
+  </div>
+  <div class="card">
+    <h3>DoD 0.5 の妥当性</h3>
+    <p class="small">
+      オラクル値(0.22〜0.25)の 2 倍として設定した値で、エンコーダ誤差が乗る本学習で
+      妥当かは未検証。判定も「3/3 seeds」より<strong>seed 数を増やした平均 ± 標準偏差</strong>の方が
+      実態に合う(Phase B のマルチシード統計とも接続する)。
+    </p>
+  </div>
+  <div class="card">
+    <h3>構造方程式の線形性(limitation)</h3>
+    <p class="small">
+      観測写像は非線形だが潜在の SEM は線形。成分ごとの単調変換はエンコーダが吸収できるが、
+      <strong>h<sub>i</sub>·h<sub>j</sub> のような交互作用は吸収できない</strong>。
+      論文では limitation として明示すべき制約。
+    </p>
+  </div>
+</div>
+</section>
+
+<footer class="foot">
+  一次資料: <code>docs/RESEARCH_LOG.md</code>。数値の詳細は<a href="results.html">数値結果</a>を参照。
+</footer>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>手法と理論 — GCL-SAE 研究レポート</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html">GCL-SAE <span>研究レポート</span></a>
+    <nav class="nav">
+      <a href="index.html">現在地</a>
+      <a href="method.html" aria-current="page">手法と理論</a>
+      <a href="timeline.html">実験の歩み</a>
+      <a href="findings.html">発見の総括</a>
+      <a href="results.html">数値結果</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+<div class="page-head">
+  <div class="eyebrow">手法と理論</div>
+  <h1>提案手法の骨子と同定可能性</h1>
+  <p class="lede">
+    前提知識なしで読めるよう、研究の目的から同定可能性の主張までを順に説明する。
+    理論本体は <code>docs/papers/</code> の 2 文書。
+  </p>
+</div>
+
+<div class="toc">
+  <span class="label">このページの内容</span>
+  <ol>
+    <li><a href="#goal">研究の目的</a></li>
+    <li><a href="#pipeline">パイプライン</a></li>
+    <li><a href="#model">データ生成モデル</a></li>
+    <li><a href="#gcl">GCL 識別器</a></li>
+    <li><a href="#ident">同定可能性の主張</a></li>
+    <li><a href="#a8">A8 と縮約不定性</a></li>
+    <li><a href="#sparse">スパース最小性の役割</a></li>
+    <li><a href="#diff">先行研究との差分</a></li>
+  </ol>
+</div>
+
+<section>
+<h2 id="goal">1. 研究の目的</h2>
+<p>
+テーマは <strong>GCL-SAE</strong> — Sparse Autoencoder (SAE) による LLM 内部表現の分解と、
+因果表現学習 (CRL) による特徴間の因果構造推定を統合した手法。
+先行研究 <strong>Song et al. (NeurIPS 2025, arXiv:2509.23323)</strong> は
+「LLM の活性化から時間遅延因果 + 瞬間因果を持つ潜在表現を同定できる」ことを
+<strong>線形</strong>の枠組みで示した。本研究はこれを<strong>非線形エンコーダ・デコーダ</strong>へ拡張し、
+非線形でも同定可能性(学習した表現が真の潜在構造と一致する理論保証)が成り立つことを、
+理論と合成データ実験の両面から示す。目標は国際会議(ICLR / AISTATS / ICML クラス)への投稿。
+</p>
+<p>
+非線形化の鍵が <strong>GCL (Generalized Contrastive Learning; Hyvärinen, Sasaki &amp; Turner, AISTATS 2019)</strong>。
+補助変数によるノイズ分布の変調を利用して非線形混合下でも潜在変数を同定する非線形 ICA の枠組みで、
+これを時系列因果モデルの外生ノイズ空間に適用する。
+</p>
+</section>
+
+<section>
+<h2 id="pipeline">2. パイプライン</h2>
+<div class="pipeline">
+  <div class="box">観測 x<sub>t</sub><br><span class="muted small">LLM 活性化</span></div>
+  <div class="arrow">→</div>
+  <div class="box">非線形エンコーダ<br><span class="muted small">+ TopK</span></div>
+  <div class="arrow">→</div>
+  <div class="box">過完備表現 z<sub>t</sub><br><span class="muted small">∈ ℝ<sup>n</sup></span></div>
+  <div class="arrow">→</div>
+  <div class="box">有効座標 h<sub>t</sub><br><span class="muted small">= U<sup>⊤</sup>z<sub>t</sub> ∈ ℝ<sup>m</sup></span></div>
+  <div class="arrow">→</div>
+  <div class="box">ノイズ逆算<br><span class="muted small">ε̂ = (I−M̂)h − B̂h<sub>過去</sub></span></div>
+  <div class="arrow">→</div>
+  <div class="box">GCL 識別器<br><span class="muted small">補助変数 u で判別</span></div>
+</div>
+<ul>
+  <li><strong>有効潜在座標 h<sub>t</sub></strong>: 過完備な z<sub>t</sub>(n ≫ m)の真の自由度は
+    m 次元線形部分空間上にあると仮定(z = Uh)。理論をこの h の上で組むことで、
+    過完備空間の長方形ヤコビアン問題を回避する。</li>
+  <li><strong>因果構造</strong>: 同時刻の瞬間因果行列 M(DAG 制約)と時間遅延因果行列 B。</li>
+  <li><strong>学習損失</strong>: 再構成 + ノイズ正則化 + NOTEARS 非巡回性 + スパース正則化 + GCL。</li>
+</ul>
+</section>
+
+<section>
+<h2 id="model">3. データ生成モデル</h2>
+<p>有効潜在座標上の SVAR-SEM:</p>
+<div class="formula">(I − M<sub>H</sub>) h<sub>t</sub> = Σ<sub>τ</sub> B<sub>H,τ</sub> h<sub>t−τ</sub> + ε<sub>t</sub></div>
+<p>
+外生ノイズの各成分は、補助変数 u<sub>t</sub> に依存する<strong>平均 0・スケール変調</strong>の
+条件付きラプラス分布に従う。これは十分統計量 T(ε) = |ε| を固定した
+<strong>次数 k = 1 の条件付き指数型分布族</strong>である。
+</p>
+<div class="formula">log p<sub>u</sub>(ε<sub>i</sub>) = λ<sub>i</sub>(u)·|ε<sub>i</sub>| − log 2b<sub>i</sub>(u)</div>
+<div class="callout warn">
+  <span class="label">位置変調は使えない</span>
+  位置変調ラプラス(折れ点が u に依存)は固定十分統計量の指数族に属さず、GCL 同定理論の
+  前提 A2 を満たさない。<strong>スケール変調のみが理論と整合</strong>する。
+  実験でも位置変調は B の信号を圧倒して有害だったため、理論と実験の要請が一致した。
+</div>
+<p class="small muted">
+  SV 条件(sufficient variability)より、必要な補助変数の値の数は m+1。実験では h_dim = 3 に対し
+  ドメイン数 8 を使っており余裕がある(rank 3/3 を起動時に検証)。
+</p>
+</section>
+
+<section>
+<h2 id="gcl">4. GCL 識別器</h2>
+<p>
+同じ時刻から得られたペア (ε̂, u) を正例、バッチ内で補助変数をシャッフルしたペアを負例として
+BCE で判別する。BCE の最適 logit は正例分布と負例分布の対数密度比なので、
+スコア関数はその形を表現できなければならない。
+</p>
+<div class="formula">r<sub>θ</sub>(ε̂, u) = Σ<sub>i</sub> λ<sub>θ,i</sub>(u)·|ε̂<sub>i</sub>| + β<sub>θ</sub>(u) + α<sub>θ</sub>(ε̂)</div>
+<p>
+β(u) は分配関数項を、α(ε̂) は基底測度・周辺密度・観測写像のヤコビアン項を吸収する。
+<strong>この 2 項を欠くスコア関数では最適 logit を表現できず</strong>、
+「観測写像のヤコビアンは GCL に吸収される」という証明の論法自体が成立しない。
+旧実装はこの 2 項を欠いていた(2026-07-19 に修正、<code>gcl_score_form: "k1"</code>)。
+</p>
+<div class="callout bad">
+  <span class="label">実装上の落とし穴: 係数 0 の warmup は禁止</span>
+  GCL 係数を 0 にする warmup 期間を設けると、その間 weight_decay だけがスコアラーに効いて
+  パラメータが 0 に潰れる。<code>u_embedding = 0</code> になると正例と負例が同一のスコア経路を通り、
+  勾配が完全に打ち消し合う<strong>厳密なゼロ勾配停留点</strong>が成立して二度と回復しない。
+  <code>gcl_loss</code> が ln(4) = 1.3863 に張り付いていたら完全未学習のサイン。
+</div>
+</section>
+
+<section>
+<h2 id="ident">5. 同定可能性の主張</h2>
+<div class="callout key">
+  <span class="label">主定理(2026-07-19 改訂後)</span>
+  仮定 A1–A8 のもと、理想的な分布一致と最適化が達成されれば、h・M・B は
+  <strong>符号付き置換</strong>(成分の並び替え + 符号反転 + 定数シフト)を除いて同定される。
+  <div class="formula" style="margin-top:.6rem;">ĥ<sub>t</sub> = PD·h<sub>t</sub> + c,&nbsp;&nbsp; M̂ = (PD) M (PD)<sup>−1</sup>,&nbsp;&nbsp; B̂ = (PD) B (PD)<sup>−1</sup></div>
+  D は ±1 の対角行列。評価指標 MCC は置換不変なので、この不定性は実験上の障害にならない。
+</div>
+<div class="table-wrap">
+<table>
+  <thead><tr><th style="width:4em;">仮定</th><th>内容</th></tr></thead>
+  <tbody>
+    <tr><td>A1</td><td>観測写像が微分同相</td></tr>
+    <tr><td>A2</td><td>スケール変調ラプラス(k = 1 指数族)</td></tr>
+    <tr><td>A3</td><td>SV 条件: m+1 個の補助変数値</td></tr>
+    <tr><td>A4</td><td>時系列独立性</td></tr>
+    <tr><td>A5</td><td>正規化 + <strong>スパース最小推定</strong></td></tr>
+    <tr><td>A6</td><td>DAG 制約・ゼロ対角</td></tr>
+    <tr><td>A7</td><td>非ガウス性</td></tr>
+    <tr><td>A8</td><td><strong>構造最小性</strong>(下記)</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="small muted">P = I は同定可能性の主張ではなくラベル付け規約。非線形観測の下では
+観測側にラベルを固定する構造がないため。</p>
+</section>
+
+<section>
+<h2 id="a8">6. A8(構造最小性)と M↔B 縮約不定性</h2>
+<p>
+非線形観測に固有の不定性として、<strong>瞬間因果 M の一部をラグ側 B に押し込んだ縮約形</strong>が
+同じ観測分布を与えてしまう場合がある。線形の先行研究では観測側の辞書アンカーがこれを排除していたが、
+非線形化するとその固定が働かない。A8 はこの不定性を排除するための条件で、
+<strong>真値のみに依存する検証可能な条件</strong>として定式化されている。
+</p>
+<div class="callout bad">
+  <span class="label">原論文の真値自体が A8 に違反していた</span>
+  検証器(<code>gcl_sae/identifiability.py</code>)を実装して原論文の真値行列を検査したところ、
+  M の (3,2) エッジが B に吸収可能でサポート総数が同数になる<strong>A8 違反</strong>が見つかった。
+  対応として B の 0.6 エッジを h2→h1 から h3→h1 へ移した
+  <code>true_matrix_variant: "a8_fixed"</code> を採用(エッジ数・値は原論文と同一)。
+</div>
+<p class="small">
+  ベンチマークの真値をそのまま使う前に同定可能性の前提条件を検証する、という手続き自体が
+  論文の実験セクションに書ける貢献になる。
+</p>
+</section>
+
+<section>
+<h2 id="sparse">7. スパース最小性の役割(2026-07-21 に判明)</h2>
+<p>
+主定理の前提には「理想的な分布一致および<strong>グローバル最適化(スパース最小解の選択)</strong>」が
+含まれる。A8 もサポート数の最小性に依拠している。つまり<strong>スパース最小性は
+同定の駆動力そのもの</strong>であり、単なる正則化ではない。
+</p>
+<div class="callout key">
+  <span class="label">理論の要求を実装が満たしていなかった</span>
+  実装の L1 係数 1e-5 は事実上ゼロで、この前提を満たしていなかった。結果として ĥ に
+  混合が残り(非対角/対角 0.214)、真の構造では ε が独立にならないため、
+  独立性を要求する損失が真値を捨てていた。係数を 1e-3 にすると混合 0.083 まで下がり、
+  構造復元は 1.385 → 0.383 に改善する。詳細は
+  <a href="findings.html#sparse">発見の総括</a>と<a href="results.html#sparsity">数値結果</a>。
+</div>
+</section>
+
+<section>
+<h2 id="diff">8. 先行研究との差分</h2>
+<div class="table-wrap">
+<table>
+  <thead><tr><th style="width:9em;">項目</th><th>Song et al. (2025)</th><th>本研究</th></tr></thead>
+  <tbody>
+    <tr><td>エンコーダ / デコーダ</td><td>線形変換</td><td><strong>非線形</strong></td></tr>
+    <tr><td>潜在表現</td><td>過完備 SAE 表現</td><td>過完備 z<sub>t</sub> と有効因果座標 h<sub>t</sub> を分離</td></tr>
+    <tr><td>ノイズ仮定</td><td>固定ラプラス型</td><td>補助変数によるスケール変調ラプラス(k = 1)</td></tr>
+    <tr><td>GCL</td><td>なし</td><td>外生ノイズ空間 ε̂ に適用</td></tr>
+    <tr><td>同定不定性</td><td>線形不定性を辞書アンカーで縮約</td><td>符号付き置換による相似変換まで</td></tr>
+    <tr><td>追加入力</td><td>活性化のみ</td><td>補助変数 u(ドメイン・位置・表層特徴)</td></tr>
+    <tr><td>追加仮定</td><td>辞書アンカー</td><td>構造最小性 A8(非線形化の代償)</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="small muted">
+  なお原論文の合成実験に<strong>ドメイン変数は存在しない</strong>(ノイズは laplace(0, scale) 固定、
+  同定は非ガウス性ベース・線形観測)。ドメイン構造と GCL は本研究の独自拡張であり、
+  その設計変更は原論文結果との比較可能性を損なわない。
+</p>
+</section>
+
+<footer class="foot">
+  理論本体: <code>docs/papers/非線形モデルにおける同定可能性.md</code> /
+  <code>docs/papers/定式化.md</code>。旧版(数学的誤りを含む)は
+  <code>docs/papers/archive/</code> に廃止注記付きで退避。
+</footer>
+
+</main>
+</body>
+</html>

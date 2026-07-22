@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GCL-SAE 研究レポート — 現在地</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html">GCL-SAE <span>研究レポート</span></a>
+    <nav class="nav">
+      <a href="index.html" aria-current="page">現在地</a>
+      <a href="method.html">手法と理論</a>
+      <a href="timeline.html">実験の歩み</a>
+      <a href="findings.html">発見の総括</a>
+      <a href="results.html">数値結果</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+<div class="page-head">
+  <div class="eyebrow">2026-07-21 時点</div>
+  <h1>非線形 GCL-SAE の同定可能性 — 研究の現在地</h1>
+  <p class="lede">
+    SAE による LLM 内部表現の分解と因果表現学習を統合し、非線形エンコーダの下でも
+    潜在因果構造が同定できることを示す研究。現在は Phase A(合成データでの理論検証)の終盤。
+  </p>
+</div>
+
+<section>
+  <h2 id="status">Phase A の到達点</h2>
+  <div class="grid cols-4">
+    <div class="card stat ok">
+      <span class="label">MCC(5 seeds 平均)</span>
+      <span class="value">0.993</span>
+      <span class="note">± 0.010 / 目標 ≥ 0.9 <strong class="ok">達成</strong></span>
+    </div>
+    <div class="card stat warn">
+      <span class="label">構造復元 B_err+M_err</span>
+      <span class="value">0.587</span>
+      <span class="note">± 0.430 / 目標 ≤ 0.5 <strong class="ng">未達</strong></span>
+    </div>
+    <div class="card stat">
+      <span class="label">DoD 達成 seed</span>
+      <span class="value">3 / 5</span>
+      <span class="note">未達は s46(0.523)と s47(1.343)</span>
+    </div>
+    <div class="card stat ok">
+      <span class="label">表現の混合(非対角/対角)</span>
+      <span class="value">0.05</span>
+      <span class="note">対策前 0.214 から大幅改善</span>
+    </div>
+  </div>
+  <p class="small muted">
+    条件: <code>paper_min_delta.yaml</code>(v2)/ 100k steps / seed 44–48。
+    構造復元の目標値 0.5 はオラクル値(0.22〜0.25)の 2 倍として設定したもので、
+    妥当性自体が再検討課題。
+  </p>
+</section>
+
+<section>
+  <h2 id="headline">この期間の中心的な発見</h2>
+
+  <div class="callout key">
+    <span class="label">スパース最小性が同定の駆動力だった</span>
+    理論(定式化 §8)は同定の前提として「グローバル最適化(<strong>スパース最小解の選択</strong>)」を
+    置いているが、実装の L1 係数 1e-5 は事実上ゼロで、この前提を満たしていなかった。
+    その結果 ĥ に混合が残り、真の構造では ε が独立にならず、
+    <strong>独立性を要求する損失が真値を捨てていた</strong>。係数を 1e-3 にすると
+    混合 0.214 → 0.083、構造復元 1.385 → 0.383 となり、長期学習での劣化も消えた。
+  </div>
+
+  <div class="grid cols-2">
+    <div class="card">
+      <h3>GCL の warmup がスコアラーを殺していた</h3>
+      <p class="small">
+        係数 0 の warmup 期間に weight_decay だけが効き、GCL スコアラーのパラメータが 0 に潰れる。
+        <code>u_embedding = 0</code> だと正例と負例が同一経路を通り、勾配が完全に打ち消す
+        <strong>ゼロ勾配停留点</strong>に固着して二度と回復しない。
+        <code>gcl_loss</code> が ln(4) = 1.3863 に張り付くのがそのサイン。
+      </p>
+    </div>
+    <div class="card">
+      <h3>GCL の必要性を非線形設定で実証</h3>
+      <p class="small">
+        warmup 修正後の 50k × 3 seeds で、<strong>3/3 seeds とも GCL 有りが優位</strong>
+        (構造復元 1.41〜2.10 対 2.53〜3.00、MCC 0.977–0.990 対 0.946–0.968)。
+        貢献ストーリーの核が実験で支持された。
+        ただしこの比較は L1 = 1e-5 時点のもので、1e-3 での再検証が必要。
+      </p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2 id="nav">各ページの内容</h2>
+  <div class="grid cols-2">
+    <a class="card link" href="method.html">
+      <h3>手法と理論 <span class="arrow">→</span></h3>
+      <p class="small muted">提案手法のパイプライン、SVAR-SEM の定式化、同定可能性の主張と仮定 A1–A8、
+        M↔B 縮約不定性と A8 の必要性。</p>
+    </a>
+    <a class="card link" href="timeline.html">
+      <h3>実験の歩み <span class="arrow">→</span></h3>
+      <p class="small muted">v1 の初期修正から、オラクル診断による原因特定、理論の全面改訂、
+        本学習での後期劣化の解明までを日付順に。</p>
+    </a>
+    <a class="card link" href="findings.html">
+      <h3>発見の総括 <span class="arrow">→</span></h3>
+      <p class="small muted">論文執筆に効く順に整理した知見と、検証して<strong>否定した仮説</strong>の一覧。
+        失敗の記録は再訪を防ぐ資産。</p>
+    </a>
+    <a class="card link" href="results.html">
+      <h3>数値結果 <span class="arrow">→</span></h3>
+      <p class="small muted">全スイープの実測値。ablation、係数スイープ、マルチシード統計、
+        混合 L の測定結果を表で集約。</p>
+    </a>
+  </div>
+</section>
+
+<section>
+  <h2 id="next">残タスクと今後</h2>
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th style="width:8.5em;">段階</th><th>内容</th><th style="width:7em;">状態</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Phase A ⑨</td>
+        <td><strong>sparsity warmup の 5 seeds 検証</strong>。強い L1 が初期からかかると B/M が悪い解に
+          押し込まれる副作用への対策。失敗 seed 47 では MCC 0.9977 / 構造復元 0.470 まで回復済み
+          (単独 seed の結果のみ)</td>
+        <td><span class="badge active">最優先</span></td>
+      </tr>
+      <tr>
+        <td>Phase A ⑩</td>
+        <td><strong>L1 = 1e-3 での GCL ablation やり直し</strong>。スパース最小性が同定を駆動すると判明した以上、
+          GCL の寄与が薄れる可能性があり貢献ストーリーに直結する。seed 間分散が大きく分解能が
+          足りないため ⑨ の後に実施</td>
+        <td><span class="badge todo">待機</span></td>
+      </tr>
+      <tr>
+        <td>Phase A ⑧</td>
+        <td>notears の warmup に GCL と同種のリスクがないかの確認(原理上は安全なはずだが未検証)</td>
+        <td><span class="badge todo">未着手</span></td>
+      </tr>
+      <tr>
+        <td>Phase B</td>
+        <td>マルチシード統計 / 各コンポーネントの ablation / A8 必要性の実証 /
+          Linear IDOL・通常 SAE+LiNGAM とのベースライン比較 / スケール実験</td>
+        <td><span class="badge todo">計画済み</span></td>
+      </tr>
+      <tr>
+        <td>Phase C</td>
+        <td>実 LLM(pythia-160m)への適用。実データでの補助変数 u の設計が鍵</td>
+        <td><span class="badge todo">計画済み</span></td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section>
+  <h2 id="files">資料の所在</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th style="width:16em;">内容</th><th>場所</th></tr></thead>
+    <tbody>
+      <tr><td>確定版ログ / 研究計画</td><td><code>docs/RESEARCH_LOG.md</code> / <code>docs/RESEARCH_PLAN.md</code></td></tr>
+      <tr><td>理論本体</td><td><code>docs/papers/非線形モデルにおける同定可能性.md</code> / <code>docs/papers/定式化.md</code></td></tr>
+      <tr><td>実装</td><td><code>synthetic/gcl_sae/</code> + <code>synthetic/train.py</code></td></tr>
+      <tr><td>論文プロトコル設定</td><td><code>synthetic/configs/paper_min_delta.yaml</code>(v2)</td></tr>
+      <tr><td>実験結果</td><td><code>results/synthetic/</code>(wandb project <code>overcomplete-temporal-causal-gcl-sae</code> と対応)</td></tr>
+      <tr><td>過去のレポート</td><td><code>docs/report/gcl_sae_progress_2026-07-19.html</code>(2026-07-19 時点のスナップショット)</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<footer class="foot">
+  数値はすべて実測値。一次資料は <code>docs/RESEARCH_LOG.md</code> と <code>results/synthetic/</code>。
+  本ページは 2026-07-21 までの内容を反映。
+</footer>
+
+</main>
+</body>
+</html>
