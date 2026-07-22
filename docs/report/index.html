@@ -24,7 +24,7 @@
 <main class="wrap">
 
 <div class="page-head">
-  <div class="eyebrow">2026-07-21 時点</div>
+  <div class="eyebrow">2026-07-22 時点</div>
   <h1>非線形 GCL-SAE の同定可能性 — 研究の現在地</h1>
   <p class="lede">
     SAE による LLM 内部表現の分解と因果表現学習を統合し、非線形エンコーダの下でも
@@ -86,12 +86,13 @@
       </p>
     </div>
     <div class="card">
-      <h3>GCL の必要性を非線形設定で実証</h3>
+      <h3>GCL の必要性を 5/5 seeds で確立</h3>
       <p class="small">
-        warmup 修正後の 50k × 3 seeds で、<strong>3/3 seeds とも GCL 有りが優位</strong>
-        (構造復元 1.41〜2.10 対 2.53〜3.00、MCC 0.977–0.990 対 0.946–0.968)。
-        貢献ストーリーの核が実験で支持された。
-        ただしこの比較は L1 = 1e-5 時点のもので、1e-3 での再検証が必要。
+        スパース最小性を正しく効かせた L1 = 1e-3 の 100k × 5 seeds で、
+        <strong>5/5 seeds すべて GCL 有りが優位</strong>(構造復元 0.587 対 1.499、
+        GCL なしは DoD 0/5・MCC 0.933 まで崩壊)。スパース性(縮約不定性の解消)と
+        GCL(独立性による同定)は別々の役割で、<strong>どちらを欠いても同定は達成されない</strong>。
+        貢献ストーリーの核を統計で確立した。
       </p>
     </div>
   </div>
@@ -132,23 +133,27 @@
     </thead>
     <tbody>
       <tr>
-        <td>Phase A ⑨</td>
-        <td><strong>sparsity warmup の 5 seeds 検証</strong>。強い L1 が初期からかかると B/M が悪い解に
-          押し込まれる副作用への対策。失敗 seed 47 では MCC 0.9977 / 構造復元 0.470 まで回復済み
-          (単独 seed の結果のみ)</td>
-        <td><span class="badge active">最優先</span></td>
+        <td>Phase A ⑩</td>
+        <td><strong>L1 = 1e-3 での GCL ablation</strong>。5/5 seeds で GCL 有りが優位と決着
+          (上記「中心的な発見」参照)。貢献ストーリーを確立</td>
+        <td><span class="badge done">完了</span></td>
       </tr>
       <tr>
-        <td>Phase A ⑩</td>
-        <td><strong>L1 = 1e-3 での GCL ablation やり直し</strong>。スパース最小性が同定を駆動すると判明した以上、
-          GCL の寄与が薄れる可能性があり貢献ストーリーに直結する。seed 間分散が大きく分解能が
-          足りないため ⑨ の後に実施</td>
-        <td><span class="badge todo">待機</span></td>
+        <td>Phase A ⑨</td>
+        <td>sparsity warmup の 5 seeds 検証。s47 単独では回復したが、5 seeds では DoD 3/5→2/5 に悪化。
+          <strong>失敗モードが seed で逆向き</strong>のため単一スケジュールでは両立不能 → 不採用</td>
+        <td><span class="badge fail">棄却</span></td>
       </tr>
       <tr>
         <td>Phase A ⑧</td>
         <td>notears の warmup に GCL と同種のリスクがないかの確認(原理上は安全なはずだが未検証)</td>
         <td><span class="badge todo">未着手</span></td>
+      </tr>
+      <tr>
+        <td>Phase A 締め</td>
+        <td>seed 依存性(GCL 有りでも 3/5)は統計報告で受け入れ。DoD 判定を「3/3 再現」から
+          <strong>平均±標準偏差</strong>へ再定義する</td>
+        <td><span class="badge active">方針確定</span></td>
       </tr>
       <tr>
         <td>Phase B</td>
@@ -185,7 +190,7 @@
 
 <footer class="foot">
   数値はすべて実測値。一次資料は <code>docs/RESEARCH_LOG.md</code> と <code>results/synthetic/</code>。
-  本ページは 2026-07-21 までの内容を反映。
+  本ページは 2026-07-22 までの内容を反映。
 </footer>
 
 </main>

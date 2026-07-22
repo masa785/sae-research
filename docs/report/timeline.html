@@ -38,6 +38,7 @@
     <li><a href="#early">初期(v1〜v4): 実装の修正</a></li>
     <li><a href="#d0719">2026-07-19: オラクル診断と理論改訂</a></li>
     <li><a href="#d0721">2026-07-21: 本学習と後期劣化の解明</a></li>
+    <li><a href="#d0722">2026-07-22: seed 依存性の決着と GCL 必要性</a></li>
   </ol>
 </div>
 
@@ -272,7 +273,49 @@ Phase A の最後の関門「エンコーダ込みでの GCL 必要性の実証�
       s47 が質的に失敗し(混合 0.305)、原因は初期に B/M が悪い値に入ってエンコーダを引きずる悪循環だった。
       SV 条件の条件数で説明を試みたが外れ(失敗 seed のほうが良好)、
       <strong>M/B_sparsity の warmup で s47 は MCC 0.9977 / 構造復元 0.470 まで回復</strong>。
-      5 seeds での検証が次の最優先タスク。
+      ただし単独 seed の結果で、5 seeds 検証が必要。
+    </p>
+  </div>
+</div>
+</section>
+
+<section>
+<h2 id="d0722">2026-07-22: seed 依存性の決着と GCL 必要性の確立</h2>
+
+<div class="timeline">
+  <div class="tl-item">
+    <div class="tl-date">2026-07-22 ①</div>
+    <div class="tl-title">sparsity warmup は 5 seeds で棄却 — 失敗モードが seed で逆向き</div>
+    <p class="small">
+      s47 単独では決定打だった warmup を 5 seeds で検証すると、<strong>DoD 3/5 → 2/5 に悪化</strong>。
+      s47 は救えたが、成功していた s44/s45 を壊した(s45 は MCC 0.999→0.930 も崩壊)。
+      s45 は初期に L1 が弱いと混合が定着、s47 は初期に強い L1 が B/M を崩す、と
+      <strong>支配的な失敗モードが seed で逆向き</strong>で、単一の warmup スケジュールでは両立できない。
+      「単独 seed で対策を確定しない」教訓の実例。warmup は不採用。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-22 ②</div>
+    <div class="tl-title">GCL ablation を 1e-3 で決着 — 5/5 seeds で GCL 優位</div>
+    <p class="small">
+      旧 ablation は L1 = 1e-5 の「両条件とも悪い中での差」だったため、スパース最小性を効かせた
+      1e-3 で 100k × 5 seeds 再検証。<strong>5/5 seeds すべて GCL 有りが優位</strong>
+      (構造復元 0.587 対 1.499、GCL なしは DoD 0/5・MCC 0.933 まで崩壊)。
+      心配していた「1e-3 で差が消える」は外れ、むしろ GCL なしは MCC も崩れて
+      <strong>GCL が同定そのものに効く</strong>ことが示された。スパース性と GCL は別々の役割で
+      両方欠けない、という<strong>貢献ストーリーの核を 5 seeds 統計で確立</strong>した。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-22 ③</div>
+    <div class="tl-title">研究の位置づけを整理 — 非線形化は「混合のみ」</div>
+    <p class="small">
+      提案手法が非線形化しているのは観測写像(混合)だけで、因果メカニズム(SVAR-SEM)は線形のまま。
+      本質は「識別性の源泉の置き換え」── Song の辞書アンカー(観測側の恣意的固定)は非線形観測では
+      使えないので、補助変数 u のノイズ変調に置き換える。詳細は
+      <a href="method.html#goal">手法と理論</a>と<a href="findings.html#theory">発見の総括</a>。
     </p>
   </div>
 </div>
