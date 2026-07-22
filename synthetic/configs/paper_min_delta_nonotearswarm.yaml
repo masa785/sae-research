@@ -1,0 +1,34 @@
+# タスク⑧検証用: paper_min_delta から notears の warmup を撤廃した版。
+# 目的: GCL で判明した「係数 0 の warmup 期間に weight_decay でモジュールが不可逆に
+# 潰れる」問題が notears にも当てはまるかの確認。notears は M に直接かかるペナルティで
+# 独自パラメータを持たないため潰れる先が無く、原理上は劣化しないはず。
+# 撤廃版を回して paper_min_delta ベースライン(notears warmup 5k→20k)と同等なら安全確定。
+#
+# paper_min_delta.yaml と scalar フィールドは同一。差分は warmup_start/end に notears: 0 を
+# 追加した点のみ(dict はキー単位マージなので gcl と notears の両方が 0 になる)。
+
+length: 5
+domain_param_mode: scaleonly
+true_matrix_variant: a8_fixed
+domain_mu_range: 0.0
+domain_scale_low: 0.6
+domain_scale_high: 1.4
+h0_scale: 1.0
+num_domains: 8
+
+gcl_score_form: k1
+
+warmup_start:
+  gcl: 0
+  notears: 0
+warmup_end:
+  gcl: 0
+  notears: 0
+
+target_coeffs:
+  anchor_M: 0.0
+  anchor_B: 0.0
+  M_sparsity: 1.0e-3
+  B_sparsity: 1.0e-3
+
+fix_version: paper_min_delta_v2

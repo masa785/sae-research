@@ -196,6 +196,18 @@
   GCL warmup 修正前は、GCL 有りの条件でも <code>gcl_loss</code> が全 run で <strong>1.3863 = ln(4)</strong>
   に張り付いており、実質「off 対 off」の比較だった(両条件で差なし)。修正後は 1.32〜1.36 まで下がる。
 </div>
+
+<h3>notears warmup 撤廃の検証(タスク⑧、seed 44、100k)</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>条件</th><th class="num">MCC</th><th class="num">sum</th><th class="num">gcl_loss</th></tr></thead>
+  <tbody>
+    <tr><td>notears warmup あり(5k→20k、baseline)</td><td class="num">0.999</td><td class="num">0.406</td><td class="num">1.327</td></tr>
+    <tr><td>notears warmup 撤廃</td><td class="num">0.998</td><td class="num">0.538</td><td class="num">1.326</td></tr>
+  </tbody>
+  <caption>GCL のような破綻(MCC 崩壊・gcl_loss が ln4 固着)は起きない。notears は独自パラメータを持たず潰れる先が無いため安全。warmup ありの方がわずかに良く、<code>paper_min_delta</code> は現状維持。</caption>
+</table>
+</div>
 </section>
 
 <section>

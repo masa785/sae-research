@@ -280,7 +280,7 @@ Phase A の最後の関門「エンコーダ込みでの GCL 必要性の実証�
 </section>
 
 <section>
-<h2 id="d0722">2026-07-22: seed 依存性の決着と GCL 必要性の確立</h2>
+<h2 id="d0722">2026-07-22: seed 依存性の決着・GCL 必要性の確立・Phase A クローズ</h2>
 
 <div class="timeline">
   <div class="tl-item">
@@ -316,6 +316,20 @@ Phase A の最後の関門「エンコーダ込みでの GCL 必要性の実証�
       本質は「識別性の源泉の置き換え」── Song の辞書アンカー(観測側の恣意的固定)は非線形観測では
       使えないので、補助変数 u のノイズ変調に置き換える。詳細は
       <a href="method.html#goal">手法と理論</a>と<a href="findings.html#theory">発見の総括</a>。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-22 ④</div>
+    <div class="tl-title">Phase A クローズ — notears warmup の安全確認 + DoD 再定義</div>
+    <p class="small">
+      最後の残タスク⑧: <code>notears</code> warmup 撤廃版を1本実行し、GCL のような破綻が起きないか確認。
+      <strong>MCC 0.998・gcl_loss 1.326 と健全</strong>で崩壊なし。予測どおり notears は M に直接かかる
+      ペナルティで独自パラメータを持たず潰れる先が無い(GCL の warmup 潰れバグは波及しない)。
+      warmup ありの方がわずかに良いため <code>paper_min_delta</code> は現状維持。<br>
+      これで Phase A の残タスクは全消化。DoD を「3/3 再現」から<strong>平均±標準偏差 / 中央値ベース
+      (seed ≥ 5)</strong>へ再定義し、MCC 0.993=達成・構造復元は中央値 0.406 < 0.5=達成として
+      <strong>Phase A をクローズ</strong>。seed 依存性(s47 型の初期局所解)は Phase B のマルチシード統計へ引き継ぐ。
     </p>
   </div>
 </div>

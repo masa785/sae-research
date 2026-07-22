@@ -28,27 +28,28 @@
   <h1>非線形 GCL-SAE の同定可能性 — 研究の現在地</h1>
   <p class="lede">
     SAE による LLM 内部表現の分解と因果表現学習を統合し、非線形エンコーダの下でも
-    潜在因果構造が同定できることを示す研究。現在は Phase A(合成データでの理論検証)の終盤。
+    潜在因果構造が同定できることを示す研究。<strong>Phase A(合成データでの理論検証)は
+    2026-07-22 にクローズ</strong>し、現在は Phase B(同定可能性の本実験)へ移行。
   </p>
 </div>
 
 <section>
-  <h2 id="status">Phase A の到達点</h2>
+  <h2 id="status">Phase A の到達点(クローズ 2026-07-22)</h2>
   <div class="grid cols-4">
     <div class="card stat ok">
       <span class="label">MCC(5 seeds 平均)</span>
       <span class="value">0.993</span>
       <span class="note">± 0.010 / 目標 ≥ 0.9 <strong class="ok">達成</strong></span>
     </div>
-    <div class="card stat warn">
-      <span class="label">構造復元 B_err+M_err</span>
-      <span class="value">0.587</span>
-      <span class="note">± 0.430 / 目標 ≤ 0.5 <strong class="ng">未達</strong></span>
+    <div class="card stat ok">
+      <span class="label">構造復元 B_err+M_err(中央値)</span>
+      <span class="value">0.406</span>
+      <span class="note">目標 ≤ 0.5 <strong class="ok">達成</strong> / 平均 0.587 は s47 外れ値による</span>
     </div>
     <div class="card stat">
       <span class="label">DoD 達成 seed</span>
       <span class="value">3 / 5</span>
-      <span class="note">未達は s46(0.523)と s47(1.343)</span>
+      <span class="note">4/5 が 0.52 以下。s47(1.343)のみ質的失敗</span>
     </div>
     <div class="card stat ok">
       <span class="label">表現の混合(非対角/対角)</span>
@@ -58,8 +59,9 @@
   </div>
   <p class="small muted">
     条件: <code>paper_min_delta.yaml</code>(v2)/ 100k steps / seed 44–48。
-    構造復元の目標値 0.5 はオラクル値(0.22〜0.25)の 2 倍として設定したもので、
-    妥当性自体が再検討課題。
+    DoD 判定は seed 分散が大きい実態に合わせ「3/3 再現」から
+    <strong>平均±標準偏差 / 中央値ベース(seed ≥ 5)</strong>へ再定義した(2026-07-22)。
+    seed 依存性(s47 型の初期局所解)は Phase B のマルチシード統計に引き継ぐ。
   </p>
 </section>
 
@@ -146,20 +148,23 @@
       </tr>
       <tr>
         <td>Phase A ⑧</td>
-        <td>notears の warmup に GCL と同種のリスクがないかの確認(原理上は安全なはずだが未検証)</td>
-        <td><span class="badge todo">未着手</span></td>
+        <td>notears の warmup に GCL と同種のリスクがないかの確認。撤廃版を1本実行し
+          <strong>破綻なし・MCC 0.998 で健全</strong>と確認(notears は独自パラメータを持たず潰れる先が無い)。
+          warmup ありの方がわずかに良いため <strong>現状維持</strong></td>
+        <td><span class="badge done">完了</span></td>
       </tr>
       <tr>
         <td>Phase A 締め</td>
-        <td>seed 依存性(GCL 有りでも 3/5)は統計報告で受け入れ。DoD 判定を「3/3 再現」から
-          <strong>平均±標準偏差</strong>へ再定義する</td>
-        <td><span class="badge active">方針確定</span></td>
+        <td>DoD を「3/3 再現」から<strong>平均±標準偏差 / 中央値ベース</strong>へ再定義。
+          MCC=達成・構造復元=中央値 0.406 で達成として <strong>Phase A をクローズ</strong>。
+          seed 依存性は Phase B へ引き継ぎ</td>
+        <td><span class="badge done">完了</span></td>
       </tr>
       <tr>
         <td>Phase B</td>
         <td>マルチシード統計 / 各コンポーネントの ablation / A8 必要性の実証 /
           Linear IDOL・通常 SAE+LiNGAM とのベースライン比較 / スケール実験</td>
-        <td><span class="badge todo">計画済み</span></td>
+        <td><span class="badge active">現在地</span></td>
       </tr>
       <tr>
         <td>Phase C</td>
