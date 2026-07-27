@@ -8,24 +8,38 @@ def generate_orthonormal_U(n_dim, h_dim):
     return q[:, :h_dim].astype(np.float32)
 
 
-def make_true_matrices(variant, w_inst=0.2):
+def make_true_matrices(variant, w_inst=0.2, h_dim=3):
     """真の因果行列 (B, M) を返す。
 
     variant:
         "paper"    : 原論文 (arXiv:2509.23323) の行列。**A8(構造最小性)に違反する**:
                      M の (3,2) エッジは B 側に吸収してもサポート総数が同数
-                     (h_3 がシンクのため吸収がゼロコスト)。v4再現用。
+                     (h_3 がシンクのため吸収がゼロコスト)。v4再現用。h_dim=3 のみ。
         "a8_fixed" : B の 0.6 エッジを h2→h1 から h3→h1 に移動(エッジ数・値は
                      原論文と同一、M 不変)。A8 成立を identifiability.py で検証済み。
                      論文プロトコルはこちらを使う(2026-07-19 決定)。
+
+    h_dim > 3(スケール実験、2026-07-26)では a8_fixed を次のように一般化する:
+        M: 下副対角のチェーン h_1 → h_2 → ... → h_m(各 w_inst)
+        B: 対角の自己持続(先頭のみ 0.4、他は 1.0)+ シンク h_m → h_1 の 0.6
+    h_dim=3 ではこの規則が既存の a8_fixed 行列と完全に一致する(後方互換)。
+    A8 成立は m=3,5,8 で check_a8_structural_minimality により確認済み。
     """
-    M = np.array([[0, 0, 0], [w_inst, 0, 0], [0, w_inst, 0]], dtype=np.float32)
     if variant == "paper":
+        if h_dim != 3:
+            raise ValueError("true_matrix_variant='paper' は h_dim=3 専用(原論文の真値)。")
+        M = np.array([[0, 0, 0], [w_inst, 0, 0], [0, w_inst, 0]], dtype=np.float32)
         B = np.array([[0.4, 0.6, 0], [0, 1, 0], [0, 0, 1]], dtype=np.float32)
-    elif variant == "a8_fixed":
-        B = np.array([[0.4, 0, 0.6], [0, 1, 0], [0, 0, 1]], dtype=np.float32)
-    else:
+        return B, M
+    if variant != "a8_fixed":
         raise ValueError("Invalid true_matrix_variant. Choose 'paper' or 'a8_fixed'.")
+
+    M = np.zeros((h_dim, h_dim), dtype=np.float32)
+    for i in range(1, h_dim):
+        M[i, i - 1] = w_inst
+    B = np.eye(h_dim, dtype=np.float32)
+    B[0, 0] = 0.4
+    B[0, h_dim - 1] = 0.6
     return B, M
 
 

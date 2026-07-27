@@ -1,0 +1,34 @@
+# Ablation(Phase B): A8(構造最小性)の必要性の実証。
+# paper_min_delta との差分は true_matrix_variant: paper の 1 点のみ。
+#
+# 原論文 (arXiv:2509.23323) の真値 (M,B) は A8 に違反する: M の (3,2) エッジは
+# h_3 がシンクのため B 側へゼロコストで吸収でき、サポート総数が真値と同数の
+# 競合解が存在する(gcl_sae/identifiability.py が検出)。理論はこのとき
+# (M,B) の分解が非同定になると予測する。
+# 予測される失敗モード: M32 の質量が B32 へ流れ、M_err が増大する。
+# a8_fixed(= paper_min_delta)での成功と対にすることで「A8 は理論の後付けでなく
+# 実証的にも必要」を示す(真値変更への迎合批判に対する反証可能性のデモ)。
+
+length: 5
+domain_param_mode: scaleonly
+true_matrix_variant: paper
+domain_mu_range: 0.0
+domain_scale_low: 0.6
+domain_scale_high: 1.4
+h0_scale: 1.0
+num_domains: 8
+
+gcl_score_form: k1
+
+warmup_start:
+  gcl: 0
+warmup_end:
+  gcl: 0
+
+target_coeffs:
+  anchor_M: 0.0
+  anchor_B: 0.0
+  M_sparsity: 1.0e-3
+  B_sparsity: 1.0e-3
+
+fix_version: paper_min_delta_v2_a8violation

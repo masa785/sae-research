@@ -87,8 +87,10 @@ def main():
     # は旧 synthetic_gcl_v4_negsampling_fixed.py と同一に保つこと(再現性・等価性のため)。
     set_seed(cfg.seed)
 
-    B, M = make_true_matrices(cfg.true_matrix_variant, w_inst=cfg.w_inst)
-    A = special_ortho_group.rvs(3).astype(np.float32)
+    B, M = make_true_matrices(cfg.true_matrix_variant, w_inst=cfg.w_inst, h_dim=cfg.h_dim)
+    # x_dim=3 のとき rvs(3) となり従来と同一(乱数消費順序・行列とも不変)。
+    # x_dim > h_dim も許すため観測次元で直交群を引き、先頭 h_dim 列を使う。
+    A = special_ortho_group.rvs(cfg.x_dim).astype(np.float32)[:, :cfg.h_dim]
     U = generate_orthonormal_U(cfg.z_dim, cfg.h_dim)
 
     # ドメインパラメータ(shared モードでは None/None → v4 と同一の乱数消費順序を保つ)
@@ -127,7 +129,7 @@ def main():
     model = OvercompleteTemporalCausalGCLSAE(
         x_dim=cfg.x_dim, h_dim=cfg.h_dim, z_dim=cfg.z_dim, U=U, num_domains=cfg.num_domains,
         hidden_dim=cfg.hidden_dim, topk=cfg.topk, M_mask=cfg.M_mask, M_scale=cfg.M_scale,
-        gcl_score_form=cfg.gcl_score_form,
+        gcl_score_form=cfg.gcl_score_form, gcl_neg_resample=cfg.gcl_neg_resample,
     ).to(device)
 
     if cfg.init_BM_from_true:

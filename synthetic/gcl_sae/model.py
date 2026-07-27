@@ -27,6 +27,7 @@ class OvercompleteTemporalCausalGCLSAE(nn.Module):
         M_mask="off_diag",   # [v2修正1] tril/off_diag_perm ではなく off_diag をデフォルトに
         M_scale=2.0,          # [v2修正1補足] NOTEARS安定化のためのMの値域制限
         gcl_score_form="v4",  # "v4"(旧形) / "k1"(理論改訂 2026-07-19 の必須形)
+        gcl_neg_resample=True,  # False で v3 以前の素の randperm 負例に戻す(ablation 用)
     ):
         super().__init__()
         self.x_dim = x_dim
@@ -36,6 +37,7 @@ class OvercompleteTemporalCausalGCLSAE(nn.Module):
         self.M_mask = M_mask
         self.M_scale = M_scale
         self.gcl_score_form = gcl_score_form
+        self.gcl_neg_resample = gcl_neg_resample
 
         self.register_buffer("U", torch.tensor(U, dtype=torch.float32))
 
@@ -157,6 +159,14 @@ class OvercompleteTemporalCausalGCLSAE(nn.Module):
         # これがGCL損失が学習しない根本原因だったため、自己参照を
         # 明示的に除外するリトライループを追加する。
         batch_size = u.shape[0]
+        if not self.gcl_neg_resample:
+            # ablation 用: 素の randperm(同ドメインが混入したままの「負例」)。
+            # 混入率は約 1/num_domains(n=8 で 12.5%)。
+            neg_score = self.gcl_score(eps, u[torch.randperm(batch_size, device=u.device)])
+            pos_loss = F.binary_cross_entropy_with_logits(pos_score, torch.ones_like(pos_score))
+            neg_loss = F.binary_cross_entropy_with_logits(neg_score, torch.zeros_like(neg_score))
+            return pos_loss + neg_loss
+
         u_neg = u.clone()
         still_same = torch.ones(batch_size, dtype=torch.bool, device=u.device)
         max_retries = 10
