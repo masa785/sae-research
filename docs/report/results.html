@@ -40,6 +40,8 @@
     <li><a href="#sparsity">スパース係数スイープ</a></li>
     <li><a href="#localmin">初期局所解の対策</a></li>
     <li><a href="#ablation">GCL ablation</a></li>
+    <li><a href="#phaseb">Phase B: SHD・A8 違反・notears(2026-07-26)</a></li>
+    <li><a href="#baselines">ベースライン比較(2026-07-27)</a></li>
     <li><a href="#mixing">混合と損失の直接比較</a></li>
     <li><a href="#sweeps">否定に終わったスイープ</a></li>
     <li><a href="#oracle">オラクル検証(2026-07-19)</a></li>
@@ -211,7 +213,259 @@
 </section>
 
 <section>
-<h2 id="mixing">5. 混合の測定と損失の直接比較(seed 44)</h2>
+<h2 id="phaseb">5. Phase B: SHD・A8 違反・notears(2026-07-26、100k × 5 seeds)</h2>
+<p class="small muted">
+  以下の <code>sum</code> と MCC は <code>eval_from_checkpoint.py</code> による<strong>再評価値</strong>
+  (固定シードの評価バッチ 20 × 1024 で MCC ベース置換補正後に算出)。学習ループ最終ステップの値
+  (上の表)とは評価バッチが違うため ±0.05 程度ずれる。<strong>SHD は閾値 0.1</strong> で、
+  M は反転を 1、B は成分ごとの有無で数える。
+</p>
+
+<h3>GCL ablation を SHD で見直す</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>seed</th><th class="num">GCL あり sum</th><th class="num">SHD</th><th class="num">GCL なし sum</th><th class="num">SHD</th></tr></thead>
+  <tbody>
+    <tr><td>44</td><td class="num">0.395</td><td class="num"><strong>0</strong></td><td class="num">1.690</td><td class="num">4</td></tr>
+    <tr><td>45</td><td class="num">0.279</td><td class="num"><strong>0</strong></td><td class="num">0.661</td><td class="num">1</td></tr>
+    <tr><td>46</td><td class="num">0.565</td><td class="num"><strong>0</strong></td><td class="num">0.940</td><td class="num">2</td></tr>
+    <tr><td>47</td><td class="num">1.457</td><td class="num">4</td><td class="num">2.875</td><td class="num">4</td></tr>
+    <tr><td>48</td><td class="num">0.448</td><td class="num"><strong>0</strong></td><td class="num">1.285</td><td class="num">2</td></tr>
+    <tr><td><strong>まとめ</strong></td><td class="num">0.629<br><span class="small muted">± 0.474</span></td>
+        <td class="num"><strong>中央値 0</strong><br><span class="small muted">4/5 が完全復元</span></td>
+        <td class="num">1.490<br><span class="small muted">± 0.865</span></td>
+        <td class="num">中央値 2<br><span class="small muted">0/5 が完全復元</span></td></tr>
+  </tbody>
+  <caption>SHD で見ると量的な差(2.4 倍)が「構造が当たったか外れたか」の質的な差になる。GCL あり 4/5 が SHD = 0、なしは 0/5。</caption>
+</table>
+</div>
+
+<h3>A8 必要性の実証 — 予測が外れた</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>条件(真値)</th><th class="num">MCC</th><th class="num">sum</th><th class="num">SHD 中央値</th><th class="num">DoD 達成</th></tr></thead>
+  <tbody>
+    <tr><td>A8 成立(<code>a8_fixed</code>)</td><td class="num">0.9936 ± 0.0089</td><td class="num">0.629 ± 0.474</td><td class="num">0</td><td class="num">3/5</td></tr>
+    <tr><td>A8 違反(<code>paper</code>、原論文の真値)</td><td class="num">0.9873 ± 0.0138</td><td class="num"><strong>0.492 ± 0.343</strong></td><td class="num">0</td><td class="num"><strong>4/5</strong></td></tr>
+  </tbody>
+  <caption>A8 違反でも劣化せず、むしろ良い。config 差分は <code>true_matrix_variant</code> の 1 点のみ。</caption>
+</table>
+</div>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>seed</th><th class="num">M[2,1](真値 0.2)</th><th class="num">B[2,1](真値 0)</th></tr></thead>
+  <tbody>
+    <tr><td>44</td><td class="num">0.221</td><td class="num">0.004</td></tr>
+    <tr><td>45</td><td class="num">0.139</td><td class="num">0.003</td></tr>
+    <tr><td>46</td><td class="num">0.286</td><td class="num">0.009</td></tr>
+    <tr><td>47</td><td class="num">0.204</td><td class="num">0.013</td></tr>
+    <tr><td>48</td><td class="num">0.213</td><td class="num">0.006</td></tr>
+  </tbody>
+  <caption>理論が予測する失敗モード(M32 の質量が B32 へ吸収される縮約形への退化)は 5/5 seeds で起きていない。</caption>
+</table>
+</div>
+<div class="callout warn">
+  <span class="label">仮説: GCL が A8 の役割を代替している</span>
+  縮約解はサポート数でも L1 でも真値と縮退する(0.2 が M から B へ移るだけ)が、縮約すると
+  ε′₃ = ε₃ + 0.2ε₂ となり<strong>成分独立性が壊れる</strong>。GCL はこれを検出できるため、
+  スパース性が区別できない縮退を GCL が破っている可能性が高い。
+  2×2 デザイン({A8 成立, 違反} × {GCL あり, なし})の 4 セル目で検証中。
+</div>
+
+<h3>NOTEARS ablation — 効くのは最悪ケース</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>seed</th><th class="num">baseline sum</th><th class="num">SHD</th><th class="num">notears なし sum</th><th class="num">SHD</th></tr></thead>
+  <tbody>
+    <tr><td>44</td><td class="num">0.395</td><td class="num">0</td><td class="num">0.385</td><td class="num">0</td></tr>
+    <tr><td>45</td><td class="num">0.279</td><td class="num">0</td><td class="num">0.397</td><td class="num">0</td></tr>
+    <tr><td>46</td><td class="num">0.565</td><td class="num">0</td><td class="num">0.731</td><td class="num">1</td></tr>
+    <tr><td>47</td><td class="num">1.457</td><td class="num">4</td><td class="num"><strong>5.810</strong></td><td class="num"><strong>9</strong></td></tr>
+    <tr><td>48</td><td class="num">0.448</td><td class="num">0</td><td class="num">0.529</td><td class="num">0</td></tr>
+    <tr><td><strong>まとめ</strong></td><td class="num">0.629 ± 0.474<br><span class="small muted">中央値 0.448</span></td><td class="num">中央値 0</td>
+        <td class="num">1.571 ± 2.374<br><span class="small muted">中央値 0.529</span></td><td class="num">中央値 0</td></tr>
+  </tbody>
+  <caption>4/5 seeds は互角。s47 だけが壊滅し標準偏差が平均を超える。NOTEARS の寄与は平均ではなく最悪ケースの抑制。</caption>
+</table>
+</div>
+
+<h3>アンカーサポート正則化 ablation — 予測どおり悪化、失敗の仕方まで一致</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>seed</th><th class="num">baseline sum</th><th class="num">SHD_M</th><th class="num">anchor あり sum</th><th class="num">SHD_M</th></tr></thead>
+  <tbody>
+    <tr><td>44</td><td class="num">0.395</td><td class="num">0</td><td class="num">0.610</td><td class="num">1</td></tr>
+    <tr><td>45</td><td class="num">0.279</td><td class="num">0</td><td class="num">0.436</td><td class="num">1</td></tr>
+    <tr><td>46</td><td class="num">0.565</td><td class="num">0</td><td class="num">0.980</td><td class="num">1</td></tr>
+    <tr><td>47</td><td class="num">1.457</td><td class="num">2</td><td class="num">1.828</td><td class="num">3</td></tr>
+    <tr><td>48</td><td class="num">0.448</td><td class="num">0</td><td class="num">0.489</td><td class="num">1</td></tr>
+    <tr><td><strong>まとめ</strong></td><td class="num">0.629 ± 0.474</td><td class="num">4/5 が 0</td>
+        <td class="num">0.868 ± 0.577</td><td class="num"><strong>5/5 が 1 以上</strong></td></tr>
+  </tbody>
+  <caption>理論改訂で証明から除去したアンカー正則化(anchor_M 0.3 / anchor_B 0.1)を復活させると、
+    全 seed で M に偽エッジが 1 本立つ。真の M の第 3 列が全ゼロなのに各列へ排他的エントリを強制するため、という
+    オラクル診断(2026-07-19)の予測とエッジ本数レベルで一致した。</caption>
+</table>
+</div>
+
+<h3>負例修正 ablation — 外した方が良かった(予測外れ)</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>seed</th><th class="num">baseline sum</th><th class="num">SHD</th><th class="num">負例修正なし sum</th><th class="num">SHD</th></tr></thead>
+  <tbody>
+    <tr><td>44</td><td class="num">0.395</td><td class="num">0</td><td class="num">0.440</td><td class="num">0</td></tr>
+    <tr><td>45</td><td class="num">0.279</td><td class="num">0</td><td class="num">0.463</td><td class="num">0</td></tr>
+    <tr><td>46</td><td class="num">0.565</td><td class="num">0</td><td class="num">0.567</td><td class="num">0</td></tr>
+    <tr><td>47</td><td class="num">1.457</td><td class="num">4</td><td class="num"><strong>0.739</strong></td><td class="num"><strong>0</strong></td></tr>
+    <tr><td>48</td><td class="num">0.448</td><td class="num">0</td><td class="num">0.467</td><td class="num">0</td></tr>
+    <tr><td><strong>まとめ</strong></td><td class="num">0.629 ± 0.474<br><span class="small muted">MCC 0.9936 ± 0.0089</span></td><td class="num">4/5 が 0</td>
+        <td class="num"><strong>0.535 ± 0.124</strong><br><span class="small muted">MCC 0.9970 ± 0.0032</span></td><td class="num"><strong>5/5 が 0</strong></td></tr>
+  </tbody>
+  <caption>v4 で「GCL が学習しない根本原因」として入れた自己参照除外を外すと、全条件中で最良になった
+    (SHD が 5/5 seeds で 0、標準偏差も最小)。とくに <strong>Phase A から残っていた s47 の質的失敗が消える</strong>
+    (1.457 / SHD 4 → 0.739 / SHD 0)。gcl_loss は 1.353–1.367 とやや高い。</caption>
+</table>
+</div>
+<div class="callout warn">
+  <span class="label">仮説: 誤ラベルがラベルノイズとして正則化に働いている</span>
+  素の <code>randperm</code> では「負例」の約 1/num_domains(n=8 で 12.5%)が実際は同ドメイン。
+  判別課題が完全には解けなくなるため、GCL スコアラーが学習初期に過剰に自信を持てず、
+  B/M を早い段階で悪い値へ押し込む悪循環が起きにくい、という説明が gcl_loss の挙動と整合する。
+  ただし <code>randperm</code> の呼び出し回数が変わり同一 seed でも軌道が一致しないため、
+  <strong>seed を増やした追試と、誤ラベル率を明示的なハイパラとして振る実験</strong>が要る。
+</div>
+
+<h3>事後 LiNGAM の適用先(オラクル: 真の h を使用、seed 44)</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>LiNGAM の入力</th><th>推定因果順序(真値 [0,1,2])</th><th class="num">M_err</th></tr></thead>
+  <tbody>
+    <tr><td><code>h_t</code> 直接(修正前の実装)</td><td>[1,2,0] <strong>誤り</strong></td><td class="num">—(偽エッジ 0.589 / 0.804)</td></tr>
+    <tr><td><code>h_t − B h_{t-1}</code>(構造係数で除去)</td><td>[0,1,2] 正解</td><td class="num">0.123</td></tr>
+    <tr><td><code>h_t − B_var h_{t-1}</code>(VAR 係数・真値)</td><td>[0,1,2] 正解</td><td class="num"><strong>0.011</strong></td></tr>
+    <tr><td><code>h_t − B_var h_{t-1}</code>(VAR 係数・最小二乗)</td><td>[0,1,2] 正解</td><td class="num"><strong>0.011</strong></td></tr>
+  </tbody>
+  <caption><code>h_{t-1}</code> の成分間相関は 0.52 / 0.61 / 0.73。「ノイズ」B h_{t-1} + ε が独立でないため、h 直接は LiNGAM の仮定を破る。</caption>
+</table>
+</div>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>seed</th><th>causal_order(修正後)</th><th>MCC の対応付け</th><th>一致</th><th class="num">M_err(LiNGAM 隣接行列を直接使用)</th></tr></thead>
+  <tbody>
+    <tr><td>44</td><td>[0,2,1]</td><td>[0,2,1]</td><td>○</td><td class="num">0.054</td></tr>
+    <tr><td>45</td><td>[2,1,0]</td><td>[2,1,0]</td><td>○</td><td class="num">0.084</td></tr>
+    <tr><td>46</td><td>[1,0,2]</td><td>[1,0,2]</td><td>○</td><td class="num">0.040</td></tr>
+    <tr><td>47</td><td>[2,0,1]</td><td>[1,0,2]</td><td>×</td><td class="num">0.463</td></tr>
+    <tr><td>48</td><td>[1,0,2]</td><td>[1,0,2]</td><td>○</td><td class="num">0.229</td></tr>
+  </tbody>
+  <caption>修正前は 0/6 一致。修正後は 4/5 一致(不一致は元々質的に失敗している s47 のみ)。真の h 無しで正しいラベル付けが復元できる = Phase C の前提条件。</caption>
+</table>
+</div>
+
+<h3>真値行列の h_dim 一般化(スケール実験の準備)</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th class="num">h_dim</th><th>A8</th><th class="num">検査した部分縮約競合</th><th class="num">スペクトル半径</th><th class="num">必要 num_domains</th></tr></thead>
+  <tbody>
+    <tr><td class="num">3</td><td>✓</td><td class="num">3</td><td class="num">1.208</td><td class="num">4</td></tr>
+    <tr><td class="num">5</td><td>✓</td><td class="num">15</td><td class="num">1.226</td><td class="num">6</td></tr>
+    <tr><td class="num">8</td><td>✓</td><td class="num">127</td><td class="num">1.236</td><td class="num">9</td></tr>
+  </tbody>
+  <caption>a8_fixed を「M = 下副対角チェーン + B = 対角持続 + シンクから先頭への 0.6」で一般化。h_dim=3 では現行真値と完全一致。h_dim=8 は既定の num_domains=8 では SV 条件を満たさない(12 に変更)。</caption>
+</table>
+</div>
+</section>
+
+<section>
+<h2 id="baselines">6. ベースライン比較(2026-07-27、100k × 5 seeds)</h2>
+<p class="small muted">
+  データ・真値・ステップ数はすべて本手法と同一系列。評価は置換補正 + 成分ごとのスケール補正(aligned)。
+  <strong>ベースライン側だけ真値を使ったグリッド探索(28 本)で最良設定を選んでいる</strong>
+  (本手法には行っていない優遇)。
+</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>手法</th><th class="num">MCC</th><th class="num">B_err+M_err</th><th class="num">SHD 中央値</th><th class="num">DoD</th><th class="num">MCC ≥ 0.9</th></tr></thead>
+  <tbody>
+    <tr><td><strong>GCL-SAE(本手法)</strong></td><td class="num"><strong>0.9936 ± 0.0089</strong></td>
+        <td class="num"><strong>0.629 ± 0.474</strong></td><td class="num"><strong>0</strong></td><td class="num">3/5</td><td class="num">5/5</td></tr>
+    <tr><td>Linear IDOL(調整済み・構造最良)</td><td class="num">0.8085 ± 0.0746</td><td class="num">2.407 ± 0.925</td>
+        <td class="num">4</td><td class="num">0/5</td><td class="num">0/5</td></tr>
+    <tr><td>Linear IDOL(調整済み・MCC 最良)</td><td class="num">0.7972 ± 0.1683</td><td class="num">4.058 ± 0.794</td>
+        <td class="num">5</td><td class="num">0/5</td><td class="num">2/5</td></tr>
+    <tr><td class="muted">Linear IDOL(examples 既定 = 自明解)</td><td class="num">0.6071 ± 0.0211</td>
+        <td class="num">3.401 ± 0.003</td><td class="num">6</td><td class="num">0/5</td><td class="num">0/5</td></tr>
+    <tr><td>通常 SAE + 事後 VAR-LiNGAM</td><td class="num">0.7632 ± 0.1235</td><td class="num">3.683 ± 0.800</td>
+        <td class="num">6</td><td class="num">0/5</td><td class="num">1/5</td></tr>
+  </tbody>
+  <caption>本手法だけが構造を復元する(SHD 中央値 0)。ベースラインはいずれも DoD 0/5。
+    examples 既定の Linear IDOL は B=M=0 の自明解で、誤差 3.401 は真値の総和(3.0 + 0.4)と一致する。</caption>
+</table>
+</div>
+
+<h3>Linear IDOL のハイパラスイープ(seed 44、100k、抜粋)</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>設定</th><th class="num">l_spB / l_spM</th><th class="num">l_spZ</th><th class="num">MCC</th><th class="num">sum</th><th class="num">SHD</th></tr></thead>
+  <tbody>
+    <tr><td><strong>構造最良(採用)</strong></td><td class="num">1e-1</td><td class="num">1e-2</td>
+        <td class="num">0.8265</td><td class="num"><strong>1.443</strong></td><td class="num"><strong>4</strong></td></tr>
+    <tr><td>MCC 最良</td><td class="num">1e-1</td><td class="num">3e-3</td><td class="num"><strong>0.9673</strong></td>
+        <td class="num">4.344</td><td class="num">5</td></tr>
+    <tr><td>周辺(l_spZ を上げる)</td><td class="num">1e-1</td><td class="num">3e-2</td><td class="num">0.6433</td>
+        <td class="num">1.874</td><td class="num">4</td></tr>
+    <tr><td>周辺(l_spB を上げる)</td><td class="num">3e-1</td><td class="num">1e-2</td><td class="num">0.6467</td>
+        <td class="num">2.053</td><td class="num">4</td></tr>
+    <tr><td class="muted">examples 既定</td><td class="num">1e-1</td><td class="num">1e-1</td><td class="num">0.6729</td>
+        <td class="num">3.398</td><td class="num">6</td></tr>
+  </tbody>
+  <caption>最適点の周辺はすべて悪化する(局所最適)。<code>l_spZ</code> が支配的な軸で、既定の 0.1 では B/M が潰れる。
+    なお seed 44 単独で MCC 0.9673 を出した設定も 5 seeds では 0.7972 ± 0.1683 まで落ちる。</caption>
+</table>
+</div>
+<div class="callout warn">
+  <span class="label">ベースライン実装の 3 つの縮退</span>
+  ① <code>M = tril(M, diagonal=1)</code> が主対角を残すため <strong>M = I / B = 0 で残差ゼロの自明解</strong>が存在する。
+  ② 潜在スケールのゲージが自由で、<strong>Z を縮めるだけで構造側の損失が下がる</strong>(h_hat が真値の 0.07 倍)。
+  ③ <code>loss_sparse_Zt</code> が<strong>予測値</strong> M Z_t + B Z_(t-1) にかかるため、実質 B/M への追加 L1 になる。
+  いずれも実データでは構造復元を評価しないため表面化しない。GCL-SAE 側では順に
+  <code>M_mask="off_diag"</code> / <code>kl_div</code> / スパース性のかけ分けで塞がれている。
+</div>
+
+<h3>A8 × GCL の 2×2 デザイン</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>条件</th><th class="num">MCC</th><th class="num">B_err+M_err</th><th class="num">SHD 中央値</th><th class="num">DoD</th></tr></thead>
+  <tbody>
+    <tr><td>A8 成立 × GCL あり</td><td class="num">0.9936 ± 0.0089</td><td class="num">0.629 ± 0.474</td><td class="num">0</td><td class="num">3/5</td></tr>
+    <tr><td>A8 成立 × GCL なし</td><td class="num">0.9313 ± 0.0822</td><td class="num">1.490 ± 0.865</td><td class="num">2</td><td class="num">0/5</td></tr>
+    <tr><td>A8 違反 × GCL あり</td><td class="num">0.9873 ± 0.0138</td><td class="num">0.492 ± 0.343</td><td class="num">0</td><td class="num">4/5</td></tr>
+    <tr><td>A8 違反 × GCL なし</td><td class="num">0.9560 ± 0.0325</td><td class="num">1.645 ± 0.622</td><td class="num">3</td><td class="num">0/5</td></tr>
+  </tbody>
+  <caption>GCL の主効果は大きいが、A8 の主効果も交互作用(≈ 0.29、標準偏差 0.6–0.9 に埋もれる)も無い。
+    吸収の直接確認でも A8 違反 × GCL なしで B[2,1] は最大 0.097(吸収なら 0.2)。
+    <strong>「GCL が A8 を代替する」仮説は否定</strong>。</caption>
+</table>
+</div>
+
+<h3>負例修正なしの追試(新 seed 49–53)</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>条件</th><th class="num">MCC</th><th class="num">B_err+M_err</th><th class="num">壊滅的失敗(SHD ≥ 4)</th></tr></thead>
+  <tbody>
+    <tr><td>baseline(seed 49–53)</td><td class="num">0.9940 ± 0.0084</td><td class="num">0.690 ± 0.561</td><td class="num">1/5(s50)</td></tr>
+    <tr><td>負例修正なし(seed 49–53)</td><td class="num"><strong>0.9976 ± 0.0019</strong></td><td class="num"><strong>0.506 ± 0.171</strong></td><td class="num"><strong>0/5</strong></td></tr>
+    <tr><td><strong>baseline(10 seeds 通算)</strong></td><td class="num">—</td><td class="num">0.659</td><td class="num"><strong>2/10</strong>(s47・s50)</td></tr>
+    <tr><td><strong>負例修正なし(10 seeds 通算)</strong></td><td class="num">—</td><td class="num"><strong>0.520</strong></td><td class="num"><strong>0/10</strong></td></tr>
+  </tbody>
+  <caption>失敗 seed が別々の組(s47 と s50)で出た上でどちらも消えている。標準偏差は 0.56 → 0.17。
+    効いているのは中央値ではなく最悪ケース。</caption>
+</table>
+</div>
+</section>
+
+<section>
+<h2 id="mixing">7. 混合の測定と損失の直接比較(seed 44)</h2>
 
 <h3>ĥ = L·h の当てはめ</h3>
 <div class="table-wrap">
@@ -254,7 +508,7 @@
 </section>
 
 <section>
-<h2 id="sweeps">6. 否定に終わったスイープ(すべて seed 44、30k)</h2>
+<h2 id="sweeps">8. 否定に終わったスイープ(すべて seed 44、30k)</h2>
 
 <div class="grid cols-2">
   <div>
@@ -333,7 +587,7 @@
 </section>
 
 <section>
-<h2 id="oracle">7. オラクル検証(2026-07-19、エンコーダなし、10k × 3 seeds)</h2>
+<h2 id="oracle">9. オラクル検証(2026-07-19、エンコーダなし、10k × 3 seeds)</h2>
 <div class="table-wrap">
 <table>
   <thead>

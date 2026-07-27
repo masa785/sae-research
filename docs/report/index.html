@@ -24,12 +24,13 @@
 <main class="wrap">
 
 <div class="page-head">
-  <div class="eyebrow">2026-07-22 時点</div>
+  <div class="eyebrow">2026-07-27 時点</div>
   <h1>非線形 GCL-SAE の同定可能性 — 研究の現在地</h1>
   <p class="lede">
     SAE による LLM 内部表現の分解と因果表現学習を統合し、非線形エンコーダの下でも
     潜在因果構造が同定できることを示す研究。<strong>Phase A(合成データでの理論検証)は
-    2026-07-22 にクローズ</strong>し、現在は Phase B(同定可能性の本実験)へ移行。
+    2026-07-22 にクローズ</strong>。現在は <strong>Phase B(同定可能性の本実験)</strong>で
+    ablation・ベースライン比較・スケール実験を進めている。
   </p>
 </div>
 
@@ -66,7 +67,78 @@
 </section>
 
 <section>
-  <h2 id="headline">この期間の中心的な発見</h2>
+  <h2 id="phaseb">Phase B の進行状況(2026-07-27)</h2>
+  <div class="grid cols-4">
+    <div class="card stat ok">
+      <span class="label">構造を完全復元した seed(SHD = 0)</span>
+      <span class="value">4 / 5</span>
+      <span class="note">GCL なしは <strong>0/5</strong>。SHD 閾値 0.1</span>
+    </div>
+    <div class="card stat ok">
+      <span class="label">真の h 無しでラベル付けが一致</span>
+      <span class="value">4 / 5</span>
+      <span class="note">事後 LiNGAM の適用先を修正(修正前は 0/6)</span>
+    </div>
+    <div class="card stat ok">
+      <span class="label">ベースライン比較(構造誤差)</span>
+      <span class="value">0.63</span>
+      <span class="note">Linear IDOL 2.41 / SAE+LiNGAM 3.68 に対し本手法。DoD はベースライン <strong>0/5</strong></span>
+    </div>
+    <div class="card stat">
+      <span class="label">ablation の進捗</span>
+      <span class="value">6 / 6</span>
+      <span class="note">GCL / A8(2×2)/ notears / anchor / 負例修正 すべて完了</span>
+    </div>
+  </div>
+  <p class="small muted">
+    詳細は<a href="results.html#phaseb">数値結果 §5</a>・<a href="results.html#baselines">§6</a>。
+    残るはスケール実験(h_dim 3 → 5 → 8。真値の一般化と config は準備済み、実行待ち)。
+  </p>
+
+  <div class="callout key">
+    <span class="label">SHD で見ると GCL の寄与は質的な差だった</span>
+    B_err+M_err では「0.629 対 1.490(2.4 倍)」という量的な差にしか見えないものが、SHD では
+    <strong>「4/5 seeds で構造を完全復元 対 0/5」</strong>という質的な差になる。SHD は閾値による
+    二値化しか使わないため、係数のスケール不定性や L1 の縮小バイアスの影響を受けない。
+    論文の主表は SHD を前面に出す。
+  </div>
+
+  <div class="grid cols-2">
+    <div class="card">
+      <h3>事後 LiNGAM の適用先が誤っていた</h3>
+      <p class="small">
+        <code>h_t</code> に直接かけると「ノイズ」<code>B h_{t-1} + ε</code> の成分間が従属
+        (相関 0.52–0.73)で LiNGAM の仮定を破り、<strong>オラクル(真の h)でさえ因果順序を誤る</strong>。
+        正しくは <strong>VAR 残差</strong>(除去に使うのは構造係数 B ではなく VAR 係数 (I−M)⁻¹B)。
+        修正後は真の h 無しで正しいラベル付けが 4/5 復元でき、<strong>Phase C の前提条件が一つ片付いた</strong>。
+      </p>
+    </div>
+    <div class="card">
+      <h3>A8 の必要性は実証できなかった(決着)</h3>
+      <p class="small">
+        A8 違反の原論文真値でも、理論が予測する失敗モード(M32 → B32 の吸収)は
+        <strong>5/5 seeds で起きなかった</strong>。2×2 デザイン({A8 成立, 違反} × {GCL あり, なし})を
+        完成させたが <strong>A8 の主効果も交互作用も無く</strong>、「GCL が A8 を代替する」仮説も否定された。
+        A8 は「競合解が存在する」ことを言うだけで、最適化がそれを選ぶかは別問題。
+        → <strong>A8 は証明に必要な仮定として扱い、実証的必要性は主張しない</strong>。
+        副産物として「真値変更は結果を良くするための操作ではない」ことは示せた。
+      </p>
+    </div>
+    <div class="card">
+      <h3>ベースライン実装の縮退を潰してから比較した</h3>
+      <p class="small">
+        Linear IDOL は既定設定だと <code>tril(M, diagonal=1)</code> が対角を残すため
+        <strong>M = I / B = 0 で残差ゼロの自明解</strong>に落ちる(他に潜在スケールのゲージ自由、
+        スパース性が予測値にかかる、の計 3 つ)。射影で潰し、真値によるグリッド探索(28 本)で
+        最良設定を与えた上で比較した。3 つの縮退は GCL-SAE 側の
+        <code>M_mask</code> / <code>kl_div</code> / スパース性のかけ分けと 1 対 1 で対応する。
+      </p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2 id="headline">Phase A の中心的な発見</h2>
 
   <div class="callout key">
     <span class="label">スパース最小性が同定の駆動力だった</span>
@@ -161,10 +233,36 @@
         <td><span class="badge done">完了</span></td>
       </tr>
       <tr>
-        <td>Phase B</td>
-        <td>マルチシード統計 / 各コンポーネントの ablation / A8 必要性の実証 /
-          Linear IDOL・通常 SAE+LiNGAM とのベースライン比較 / スケール実験</td>
-        <td><span class="badge active">現在地</span></td>
+        <td>Phase B ①</td>
+        <td><strong>SHD の導入とマルチシード統計の器</strong>。M は反転を 1、B は成分ごとに数える実装。
+          学習済みチェックポイントから後処理だけ再実行する経路を作り、過去 16 ランへ遡及付与</td>
+        <td><span class="badge done">完了</span></td>
+      </tr>
+      <tr>
+        <td>Phase B ②</td>
+        <td><strong>A8 必要性の実証</strong>。2×2 デザインまで完成させたが、A8 の主効果も交互作用も無し。
+          吸収は A8 違反でも起きず、A8 成立でも起きる。<strong>実証的必要性は主張しない</strong>方針で決着</td>
+        <td><span class="badge fail">予測外れ</span></td>
+      </tr>
+      <tr>
+        <td>Phase B ③</td>
+        <td>各コンポーネントの ablation。notears(<strong>寄与は最悪ケースの抑制</strong>)、
+          アンカー正則化(<strong>戻すと 5/5 seeds で M に偽エッジ</strong>)、
+          負例修正(<strong>外すと最良。10 seeds で壊滅的失敗 2/10 → 0/10</strong>)</td>
+        <td><span class="badge done">完了</span></td>
+      </tr>
+      <tr>
+        <td>Phase B ④</td>
+        <td><strong>ベースライン比較</strong>。Linear IDOL(実装の縮退を潰し真値でグリッド探索した最良設定)
+          2.407、通常 SAE + 事後 VAR-LiNGAM 3.683 に対し本手法 0.629。
+          <strong>ベースラインは DoD 0/5</strong></td>
+        <td><span class="badge done">完了</span></td>
+      </tr>
+      <tr>
+        <td>Phase B ⑤</td>
+        <td>スケール実験(h_dim 3 → 5 → 8、z_dim/h_dim 比、nonlinear_scale)。
+          真値の一般化・A8 検証・config は準備済み。h5 の実行が中断されたまま</td>
+        <td><span class="badge todo">実行待ち</span></td>
       </tr>
       <tr>
         <td>Phase C</td>
@@ -195,7 +293,7 @@
 
 <footer class="foot">
   数値はすべて実測値。一次資料は <code>docs/RESEARCH_LOG.md</code> と <code>results/synthetic/</code>。
-  本ページは 2026-07-22 までの内容を反映。
+  本ページは 2026-07-27 までの内容を反映。
 </footer>
 
 </main>

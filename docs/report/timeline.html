@@ -39,6 +39,8 @@
     <li><a href="#d0719">2026-07-19: オラクル診断と理論改訂</a></li>
     <li><a href="#d0721">2026-07-21: 本学習と後期劣化の解明</a></li>
     <li><a href="#d0722">2026-07-22: seed 依存性の決着と GCL 必要性</a></li>
+    <li><a href="#d0726">2026-07-26: Phase B 始動 — SHD 導入・後処理の誤り発覚・A8 の予測外れ</a></li>
+    <li><a href="#d0727">2026-07-27: A8 仮説の否定・ベースライン比較・負例修正の再現</a></li>
   </ol>
 </div>
 
@@ -330,6 +332,190 @@ Phase A の最後の関門「エンコーダ込みでの GCL 必要性の実証�
       これで Phase A の残タスクは全消化。DoD を「3/3 再現」から<strong>平均±標準偏差 / 中央値ベース
       (seed ≥ 5)</strong>へ再定義し、MCC 0.993=達成・構造復元は中央値 0.406 < 0.5=達成として
       <strong>Phase A をクローズ</strong>。seed 依存性(s47 型の初期局所解)は Phase B のマルチシード統計へ引き継ぐ。
+    </p>
+  </div>
+</div>
+</section>
+
+<section>
+<h2 id="d0726">2026-07-26: Phase B 始動 — SHD 導入・後処理の誤り発覚・A8 の予測外れ</h2>
+
+<div class="timeline">
+  <div class="tl-item">
+    <div class="tl-date">2026-07-26 ①</div>
+    <div class="tl-title">SHD を導入し、既存ランへ遡及適用する基盤を作った</div>
+    <p class="small">
+      Phase B の DoD が要求する SHD が未実装だった(<code>utils.py</code> のものは未使用の死にコード)。
+      M(瞬間的因果 DAG)は<strong>反転を 1 と数え</strong>、B(ラグ行列)は向きの概念がないので成分ごとの
+      有無で数える、と分けて実装。あわせて学習済み <code>model.pt</code> から後処理だけ再実行する
+      <code>eval_from_checkpoint.py</code> を作り、乱数系列を再現して A/U/B/M の一致を検証してから走らせる方式に
+      した(<strong>再学習なしで過去 16 ランに新指標を付与</strong>できる。後方互換の検査器にもなる)。
+      再評価値は元の記録と完全一致。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-26 ②</div>
+    <div class="tl-title">SHD で見ると GCL の寄与は量的差でなく質的差だった</div>
+    <p class="small">
+      1e-3 の GCL ablation を SHD で見直すと、<strong>GCL あり 4/5 seeds が SHD = 0(構造を完全復元)、
+      GCL なしは 0/5</strong>。B_err+M_err の「0.629 対 1.490(2.4 倍)」という量的な差が、
+      「構造が当たったか外れたか」の質的な差として表れる。SHD は閾値 0.1 の二値化しか使わないため
+      係数のスケール不定性や L1 の縮小バイアスの影響を受けない。<strong>論文の主表は SHD を前面に出す</strong>。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-26 ③</div>
+    <div class="tl-title">事後 LiNGAM の適用先が誤っていた — VAR 残差への修正</div>
+    <p class="small">
+      LiNGAM ベースの置換補正が常に MCC ベースより大幅に悪く(合計誤差 2.727 対 0.395)、
+      推定因果順序が 6/6 ランで MCC の対応付けと食い違っていた。オラクル診断の結果、原因は
+      <strong>LiNGAM の中核仮定の破れ</strong>と判明: <code>h_t</code> に直接かけると「ノイズ」が
+      <code>B h_{t-1} + ε</code> になるが、<code>h_{t-1}</code> の成分間相関が 0.52–0.73 と強く独立でない。
+      正しくは<strong>ラグ効果を除いた残差</strong>にかける。しかも除去に使うのは構造係数 B ではなく
+      <strong>VAR 係数 (I−M)⁻¹B</strong>(オラクル M_err: h 直接=順序を誤る、構造 B=0.123、VAR 係数=0.011)。
+      修正後は LiNGAM ベース置換が MCC ベースと <strong>4/5 seeds で完全一致</strong>(以前は 0/6)。<br>
+      test1 が「h に適用が正しい」と結論できていたのは <code>length=1</code> 時代に h₀ が独立に近かったためで、
+      burn-in 導入でその前提が崩れていた。<strong>真の h 無しで正しいラベル付けが復元できる</strong>ので
+      Phase C(実データ)の前提条件が一つ片付いた。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-26 ④</div>
+    <div class="tl-title">A8 必要性の実証は予測が外れた — A8 違反でも劣化しない</div>
+    <p class="small">
+      原論文の真値(A8 違反)で 5 seeds × 100k。理論は「M32 の質量が B32 に吸収され縮約形へ退化する」と
+      予測していたが、<strong>5/5 seeds で M[2,1] は 0.14–0.29 に保持され、B[2,1] は ≈0.01</strong>。
+      吸収は起きず、成績はむしろ A8 成立版より良い(DoD 4/5 対 3/5)。<br>
+      仮説: 縮約解はサポート数でも L1 でも真値と縮退するが、縮約すると ε′₃ = ε₃ + 0.2ε₂ となり
+      <strong>成分独立性が壊れる</strong>ため GCL が排除している。つまり <strong>GCL が A8 の役割を代替</strong>している。
+      2×2 デザイン({A8 成立, 違反} × {GCL あり, なし})の 4 セル目で検証中。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-26 ⑤</div>
+    <div class="tl-title">NOTEARS の寄与は「平均を上げる」ではなく「最悪ケースを潰す」</div>
+    <p class="small">
+      <code>notears</code> 係数を 0 にした 5 seeds では、4/5 が baseline と互角(中央値 0.529 対 0.448)なのに
+      <strong>s47 だけが合計誤差 5.810・SHD 9 と壊滅</strong>し、標準偏差が平均を超える(1.571 ± 2.374)。
+      ablation 表は平均だけでなく<strong>中央値と最悪値を併記</strong>しないと誤読される。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-26 ⑥</div>
+    <div class="tl-title">アンカー正則化を復活させると、予測どおり M に偽エッジが立つ</div>
+    <p class="small">
+      理論改訂(2026-07-19)で証明から除去したアンカーサポート正則化を戻すと、合計誤差は
+      0.629 → 0.868 に悪化し、さらに <strong>5/5 seeds すべてで M の SHD が 1 以上</strong>になった
+      (baseline は 4/5 が 0)。真の M の第 3 列が全ゼロなのに各列へ排他的エントリを強制するため
+      偽エッジが 1 本立つ、というオラクル診断の予測と<strong>エッジ本数レベルで一致</strong>。
+      誤差の量ではなく離散量で当たったので、機序の証拠として強い。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-26 ⑦</div>
+    <div class="tl-title">負例修正は「外すと良くなる」— s47 の質的失敗が消えた</div>
+    <p class="small">
+      v4 で「GCL が学習しない根本原因の一つ」として入れた負例の自己参照除外を外すと、
+      <strong>全条件中で最良</strong>になった(SHD が <strong>5/5 seeds で 0</strong>、
+      MCC 0.9970 ± 0.0032、合計誤差 0.535 ± 0.124 で標準偏差も最小)。とくに
+      <strong>Phase A から残っていた s47 型の初期局所解による質的失敗が消えている</strong>
+      (1.457 / SHD 4 → 0.739 / SHD 0)。gcl_detach も sparsity warmup も解けなかった問題。<br>
+      仮説: 素の <code>randperm</code> では「負例」の約 12.5%(= 1/num_domains)が実際は同ドメインで、
+      これが<strong>ラベルノイズとして正則化に働く</strong>。判別課題が解ききれないため GCL スコアラーが
+      初期に過剰に自信を持てず、B/M を悪い値へ押し込む悪循環が起きにくい。
+      ただし乱数消費が変わり同一 seed でも軌道が一致しないので、<strong>seed を増やした追試と
+      誤ラベル率を明示的なハイパラにした実験</strong>が要る。論文の ablation 表では
+      「必要な要素」ではなく<strong>「外すと良くなる要素」として正直に報告する</strong>。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-26 ⑧</div>
+    <div class="tl-title">スケール実験の下ごしらえ — 真値を任意 h_dim へ一般化</div>
+    <p class="small">
+      a8_fixed を「M = 下副対角チェーン + B = 対角持続 + シンクから先頭への 0.6」の規則で一般化。
+      h_dim=3 では現行真値と完全一致し、<strong>m = 3, 5, 8 で A8 成立</strong>を確認(部分縮約競合 3/15/127 件を検査)。
+      SV 条件の必要ドメイン数は h_dim+1 なので <strong>h_dim=8 では num_domains を 12 に増やす必要がある</strong>
+      (既定の 8 では静かに同定不能になる)。
+    </p>
+  </div>
+</div>
+</section>
+
+<section>
+<h2 id="d0727">2026-07-27: A8 仮説の否定・ベースライン比較・負例修正の再現</h2>
+
+<div class="timeline">
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-27 ①</div>
+    <div class="tl-title">A8 × GCL の 2×2 が埋まり、「GCL が A8 を代替する」仮説は否定された</div>
+    <p class="small">
+      4 セル目(A8 違反 × GCL なし)を実行。<strong>GCL の主効果は大きい(0.6 前後 対 1.5 前後)が、
+      A8 の主効果も交互作用もほぼ無い</strong>(交互作用 ≈ 0.29、各セルの標準偏差 0.6–0.9 に埋もれる)。
+      行列を直接読むと、A8 違反 × GCL なしでも <strong>M32 → B32 の吸収は起きていない</strong>
+      (B[2,1] は最大 0.097、吸収なら 0.2 のはず)。対照の A8 成立 × GCL なしでも M のエッジは同様に潰れ、
+      <strong>M の劣化は A8 違反に固有ではない</strong>と分かった。逆に A8 が成立している baseline の s47 は
+      吸収パターン(M[2,1]=0.011 / B[2,1]=0.134)を示すので、<strong>吸収の有無は A8 違反の指標にならない</strong>。<br>
+      結論: この実験設定では <strong>A8 の実証的必要性は示せない</strong>。論文では A8 を「証明に必要な仮定」として
+      扱い、実証的必要性は主張しない。副産物として「真値を a8_fixed に変えたのは結果を良くするための操作ではない」
+      ことは示せた(原論文の真値でも同等以上)。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-27 ②</div>
+    <div class="tl-title">Linear IDOL の実装に 3 つの縮退 — 既定設定では自明解に落ちていた</div>
+    <p class="small">
+      ベースラインが seed 間でほぼ同一の誤差(3.401 ± 0.003 = 真値の総和)を出したので推定行列を確認したところ、
+      <strong>B も M も全ゼロ</strong>だった。当初「L1 が強すぎる」と診断したが、
+      <strong>L1 をゼロにしても動かず、診断は誤り</strong>。28 本のスイープで判明した実際の原因は 3 つの縮退:
+    </p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Linear IDOL の縮退</th><th>GCL-SAE で塞いでいるもの</th></tr></thead>
+      <tbody>
+        <tr><td><code>M = tril(M, diagonal=1)</code> が主対角を残す → <strong>M = I, B = 0 で残差ゼロの自明解</strong>
+          (学習後の対角は 1.000/1.001/0.998)</td><td><code>M_mask="off_diag"</code>(対角を構造的に除外)</td></tr>
+        <tr><td>潜在スケールのゲージが自由 → Z を縮めるだけで構造側の損失が下がる
+          (h_hat が真値の 0.07 倍、ゼロ初期化の B が動かない)</td><td><code>kl_div</code>(ε を固定スケールの事前分布に合わせる)</td></tr>
+        <tr><td><code>loss_sparse_Zt</code> が<strong>予測値</strong> M Z_t + B Z_(t-1) に L1 → 実質 B/M への追加 L1</td>
+          <td><code>z_sparsity</code> はエンコーダ出力に、<code>M/B_sparsity</code> は係数に個別にかかる</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="small">
+      いずれも実 LLM データでは構造復元を評価しないため表面化しない種類の問題。射影で縮退を潰して再調整すると
+      MCC 0.61 → 0.81、構造誤差 3.401(自明解)→ <strong>2.407</strong> まで改善し、比較が成立するようになった。
+      <strong>論文の baseline 節に「なぜ既存の線形 CRL 実装が非線形合成データで機能しないか」を機序として書ける</strong>。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-27 ③</div>
+    <div class="tl-title">ベースライン比較が揃った — 二段構えは表現の同定で詰む</div>
+    <p class="small">
+      通常 SAE(再構成 + z スパース性のみ)+ 事後 VAR-LiNGAM は <strong>MCC 0.7632 ± 0.1235 / SHD 中央値 6</strong>。
+      アーキテクチャ・データ・ステップ数は本手法と同一で、違いは「因果系の損失を同時に最適化するか、後付けにするか」
+      だけ。しかも事後の因果探索には本手法の知見を反映した正しい手順(VAR 残差)を与えている。
+      <strong>表現が同定されていなければ後段が何であっても無意味</strong>という、同時学習の必要性の直接的な証拠。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-27 ④</div>
+    <div class="tl-title">負例修正なしの優位が新しい seed でも再現 — 壊滅的失敗が 2/10 → 0/10</div>
+    <p class="small">
+      学習に使っていない seed 49–53 で baseline と対にして再実行。<strong>10 seeds 通算で、baseline は
+      壊滅的失敗(SHD ≥ 4)が 2/10(s47・s50)、負例修正なしは 0/10</strong>。標準偏差は 0.56 → 0.17。
+      失敗 seed が別々の組で出た上でどちらも消えているので、偶然では説明しにくい。
+      効いているのは「良い seed を良くする」ではなく<strong>「失敗 seed を作らない」</strong>方向。
+      次は誤ラベル率を明示的なハイパラにして機序を確定させる。
     </p>
   </div>
 </div>
