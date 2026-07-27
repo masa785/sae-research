@@ -8,12 +8,21 @@
   かけると隣接行列が全てゼロになる(=因果構造が見つからない)
   ことが確認された。
 
-【正しい設計】h_hat(潜在変数そのもの)にLiNGAMをかける。
-  (I - M) h_t = B h_{t-1} + eps_t
-  ⇔ h_t = M h_t + (B h_{t-1} + eps_t)
-  これはLiNGAMの標準形 X = BX + e と一致する(X=h_t)。
-  同一オラクルテストで、真のh_tにLiNGAMをかけると因果順序
-  [0,1,2]が正確に復元されることを確認済み。
+【誤り(2026-07-26 に判明)】h_hat そのものにLiNGAMをかけるのも誤り。
+  h_t = M h_t + (B h_{t-1} + eps_t) をLiNGAMの標準形 X = BX + e とみなすと、
+  「ノイズ」e = B h_{t-1} + eps_t になるが、**h_{t-1} の成分間は従属**
+  (現行プロトコルでは相関 0.52〜0.73)なので e は独立にならず、LiNGAM の
+  中核仮定を破る。オラクル(真の h)で causal_order が [1,2,0] と誤り、
+  M に 0.59/0.80 の偽エッジが立つことを確認した。
+  test1_oracle_lingam.py が [0,1,2] を復元できていたのは length=1 で h_0 が
+  独立に近かったためで、burn-in(length=5)導入後は前提が成立しない。
+
+【正しい設計】ラグ効果を除いた残差 r_t = h_t - B_hat h_{t-1} にLiNGAMをかける。
+  (I - M) h_t = B h_{t-1} + eps_t ⇔ r_t = M h_t + eps_t であり、
+  この eps_t は A1 により成分独立。同じオラクルで causal_order [0,1,2]、
+  M_hat ≈ 0.21/0.31(真値 0.2/0.2)を復元することを確認済み。
+  eps_hat((I-M)h_t - B h_{t-1})との違いに注意: そちらは M の効果まで
+  除いてしまうため因果構造が残らない(上記の通り)。
 """
 
 import os
@@ -24,6 +33,7 @@ import torch
 import wandb
 
 from gcl_sae.data import generate_synthetic_data
+from gcl_sae.metrics import compute_shd
 from utils import compute_mcc, create_matrix_figure
 
 
@@ -50,7 +60,8 @@ def run_lingam_postprocess(model, cfg, B, M, A, U, device, wandb_run, wandb_mode
 
     h_dim = cfg.h_dim
     model.eval()
-    h_hat_collected = []       # LiNGAM は h_hat に適用する(eps_hat ではない)
+    h_prev_collected = []      # h_hat の t=0(ラグ効果の除去に使う)
+    h_hat_collected = []       # h_hat の t=1
     eps_collected_diag = []    # 独立性診断用にeps_hatも別途保持
     with torch.no_grad():
         for _ in range(cfg.lingam_eval_batches):
@@ -64,11 +75,12 @@ def run_lingam_postprocess(model, cfg, B, M, A, U, device, wandb_run, wandb_mode
             X_eval = torch.tensor(eval_batch["X"][:, -2:, :], dtype=torch.float32).to(device)
             U_eval = torch.tensor(eval_batch["u"], dtype=torch.long).to(device)
             eval_outputs = model(X_eval, U_eval)
-            # h_hat の t=1 時点(構造方程式が適用された後のh)を使う。
-            # h_hatは (batch, period, h_dim) なので t=1(length=1なら最後の時刻)。
+            # h_hat は (batch, period, h_dim)。t=1 が構造方程式適用後の h_t。
+            h_prev_collected.append(eval_outputs["h_hat"][:, 0, :].cpu().numpy())
             h_hat_collected.append(eval_outputs["h_hat"][:, 1, :].cpu().numpy())
             eps_collected_diag.append(eval_outputs["eps_hat"].cpu().numpy())
 
+    h_prev_all = np.concatenate(h_prev_collected, axis=0)
     h_hat_all = np.concatenate(h_hat_collected, axis=0)
     eps_all_diag = np.concatenate(eps_collected_diag, axis=0)
     print(f"Collected h_hat for LiNGAM: shape={h_hat_all.shape}")
@@ -81,14 +93,33 @@ def run_lingam_postprocess(model, cfg, B, M, A, U, device, wandb_run, wandb_mode
     if not lingam_reliable:
         print(f"[WARNING] ノイズ独立性が閾値{cfg.independence_threshold}を超過。エンコーダの学習が不十分な可能性。")
 
-    lingam_model = DirectLiNGAM()
-    lingam_model.fit(h_hat_all)
-    causal_order = lingam_model.causal_order_
-    print(f"Estimated causal order (LiNGAM on h_hat): {causal_order}")
-    print(f"LiNGAM推定隣接行列(M_hatの直接推定値、参考):\n{lingam_model.adjacency_matrix_}")
-
     B_est_raw = model.B.detach().cpu().numpy()
     M_est_raw = model.get_M().detach().cpu().numpy()
+
+    # LiNGAM はラグ効果を除いた残差に適用する(h_t 直接だと「ノイズ」B h_{t-1} + eps が
+    # 独立でなく仮定違反。冒頭の注意参照)。除去に使うのは構造係数 B ではなく
+    # **VAR 係数** B_var = (I-M)^{-1}B: h_t = B_var h_{t-1} + (I-M)^{-1}eps なので
+    # 残差はちょうど r = M r + eps の形になり LiNGAM の標準形と一致する。
+    # B_var は h_hat から最小二乗で直接推定する(モデルの B_hat/M_hat に依存しない
+    # 後処理にするため)。オラクル比較(2026-07-26): 構造 B で除去すると M_err 0.123、
+    # VAR 係数なら 0.011。
+    B_var = np.linalg.lstsq(h_prev_all, h_hat_all, rcond=None)[0]   # h_prev @ B_var ≈ h_curr
+    residual_all = h_hat_all - h_prev_all @ B_var
+    lingam_model = DirectLiNGAM()
+    lingam_model.fit(residual_all)
+    causal_order = lingam_model.causal_order_
+    print(f"Estimated causal order (LiNGAM on VAR residual): {causal_order}")
+    print(f"LiNGAM推定隣接行列(M_hatの直接推定値、参考):\n{lingam_model.adjacency_matrix_}")
+    # LiNGAM の隣接行列そのものを M の推定として評価する(実データでは
+    # 学習した M_hat と独立な第2の推定値になるため、一致度が診断に使える)
+    M_lingam_direct = np.abs(np.asarray(lingam_model.adjacency_matrix_))[causal_order][:, causal_order]
+    M_err_lingam_direct = float(np.abs(M_lingam_direct - M).sum())
+
+    # 旧方式(h_t 直接)も診断として残し、適用先の違いを毎回可視化する
+    lingam_naive = DirectLiNGAM()
+    lingam_naive.fit(h_hat_all)
+    causal_order_naive = lingam_naive.causal_order_
+    print(f"[参考] 旧方式(h_hat 直接)の causal order: {causal_order_naive}")
     B_lingam_corrected = B_est_raw[causal_order][:, causal_order]
     M_lingam_corrected = M_est_raw[causal_order][:, causal_order]
 
@@ -126,12 +157,20 @@ def run_lingam_postprocess(model, cfg, B, M, A, U, device, wandb_run, wandb_mode
     B_err_mcc = np.abs(np.abs(B_mcc_corrected) - B).sum()
     M_err_mcc = np.abs(np.abs(M_mcc_corrected) - M).sum()
 
+    # SHD(構造の一致): 連続指標の B_err/M_err と対にして報告する
+    shd_mcc = compute_shd(np.abs(B_mcc_corrected), np.abs(M_mcc_corrected), B, M,
+                          threshold=cfg.shd_threshold)
+    shd_lingam = compute_shd(np.abs(B_lingam_corrected), np.abs(M_lingam_corrected), B, M,
+                             threshold=cfg.shd_threshold)
+
     print("\n" + "-" * 60)
     print("比較: MCCベース置換補正 vs LiNGAMベース置換補正")
     print("-" * 60)
-    print(f"{'':20s} {'B_err':>10s} {'M_err':>10s} {'合計':>10s}")
-    print(f"{'MCCベース':20s} {B_err_mcc:>10.4f} {M_err_mcc:>10.4f} {B_err_mcc+M_err_mcc:>10.4f}")
-    print(f"{'LiNGAMベース':20s} {B_err_lingam:>10.4f} {M_err_lingam:>10.4f} {B_err_lingam+M_err_lingam:>10.4f}")
+    print(f"{'':20s} {'B_err':>10s} {'M_err':>10s} {'合計':>10s} {'SHD_B':>7s} {'SHD_M':>7s} {'SHD計':>7s}")
+    print(f"{'MCCベース':20s} {B_err_mcc:>10.4f} {M_err_mcc:>10.4f} {B_err_mcc+M_err_mcc:>10.4f}"
+          f" {shd_mcc['shd_B']:>7d} {shd_mcc['shd_M']:>7d} {shd_mcc['shd_total']:>7d}")
+    print(f"{'LiNGAMベース':20s} {B_err_lingam:>10.4f} {M_err_lingam:>10.4f} {B_err_lingam+M_err_lingam:>10.4f}"
+          f" {shd_lingam['shd_B']:>7d} {shd_lingam['shd_M']:>7d} {shd_lingam['shd_total']:>7d}")
 
     mcc_reliable = mcc_dict_final["mcc"] >= cfg.mcc_threshold
     print("\n" + "-" * 60)
@@ -181,6 +220,10 @@ def run_lingam_postprocess(model, cfg, B, M, A, U, device, wandb_run, wandb_mode
         "postprocess/B_err_mcc": B_err_mcc,
         "postprocess/M_err_mcc": M_err_mcc,
         "postprocess/final_mcc": mcc_dict_final["mcc"],
+        "postprocess/shd_total_mcc": shd_mcc["shd_total"],
+        "postprocess/shd_B_mcc": shd_mcc["shd_B"],
+        "postprocess/shd_M_mcc": shd_mcc["shd_M"],
+        "postprocess/shd_total_lingam": shd_lingam["shd_total"],
     })
     wandb_run_post.finish()
     plt.close(B_lingam_fig); plt.close(M_lingam_fig); plt.close(mcc_fig)
@@ -188,6 +231,8 @@ def run_lingam_postprocess(model, cfg, B, M, A, U, device, wandb_run, wandb_mode
 
     return {
         "causal_order": [int(x) for x in causal_order],
+        "causal_order_naive_h": [int(x) for x in causal_order_naive],
+        "mcc_col_ind": [int(x) for x in mcc_dict_final["col_ind"]],
         "noise_independence_off_diag_corr": float(off_diag_corr),
         "lingam_reliable": bool(lingam_reliable),
         "mcc_reliable": bool(mcc_reliable),
@@ -197,4 +242,7 @@ def run_lingam_postprocess(model, cfg, B, M, A, U, device, wandb_run, wandb_mode
         "B_err_mcc": float(B_err_mcc),
         "M_err_mcc": float(M_err_mcc),
         "final_mcc": float(mcc_dict_final["mcc"]),
+        "shd_mcc": shd_mcc,
+        "shd_lingam": shd_lingam,
+        "M_err_lingam_direct": M_err_lingam_direct,
     }

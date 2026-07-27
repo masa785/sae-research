@@ -36,7 +36,17 @@ metrics.json / 図 / model.pt)と wandb project `overcomplete-temporal-causal-gc
   一度落ちると係数を上げても回復しない。`paper_min_delta.yaml` は warmup を撤廃済み。
   **`gcl_loss` が ln(4)=1.3863 に張り付いていたら GCL は完全未学習**。実験のたび確認する
   (1.32〜1.36 程度なら学習しており、寄与も出る)。
-- **LiNGAM は h_hat に適用する。eps_hat には適用しない**(A1条件により eps は独立ノイズで因果構造を含まない。`test1_oracle_lingam.py` で確認済み)。
+- **LiNGAM は「VAR 残差」に適用する**(2026-07-26 修正)。適用先は 3 択あり、正しいのは
+  真ん中だけ:
+  - `eps_hat`((I-M)h_t - B h_{t-1}) → **誤り**。A1 より独立ノイズで因果構造を含まない。
+  - `h_t - B_var h_{t-1}`(B_var = VAR 係数、h_hat から最小二乗で推定)→ **正しい**。
+    r = M r + eps の形になり LiNGAM の標準形と一致する。
+  - `h_hat` そのもの → **誤り**。「ノイズ」B h_{t-1} + eps の成分間が従属
+    (現行プロトコルで相関 0.52〜0.73)で仮定違反。オラクルで causal_order を誤る。
+  `test1_oracle_lingam.py` が h_hat 直接で成功していたのは length=1 で h_0 が独立に
+  近かったためで、burn-in(length=5)導入後は前提が崩れている(同テストは要更新)。
+  修正後は LiNGAM ベース置換が MCC ベース置換と 4/5 seeds で完全一致する
+  = **真の h を使わずに正しいラベル付けが復元できる**(Phase C に効く)。
 - **`domain_mu_range: 5.0`(configs/default.yaml)は構造復元には有害と判明**(2026-07-19 診断1)。判別器損失は下がるがノイズが力学信号を圧倒する。1.0 前後が良い。default.yaml は v4 再現用としてそのまま残しており、再設計 config は Phase A タスク1で作る。
 - **現行のデータ生成デフォルトには設計欠陥がある**(全成分共有ドメインパラメータ= A3ランク違反、h_0 の分散不足= B 識別不能)。`generate_synthetic_data` の `domain_mu`/`domain_scale`/`h0_scale` 引数で回避可能。詳細は `../docs/RESEARCH_LOG.md` の 2026-07-19 診断1 エントリ。
 - **GCL の負例サンプリングは自己参照(同ドメイン)除外が必須**(v4 修正。`gcl_sae/model.py` の `gcl_loss`)。

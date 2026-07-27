@@ -120,6 +120,9 @@ class GCLSAEConfig:
     # GCL スコアラーの形: "v4"(旧形、再現用) / "k1"(理論形 r = Σλ_i(u)|ε_i| + β(u) + α(ε)。
     # docs/papers/定式化.md §5.1。u単独項・ε単独項がないと最適logitを表現できない)
     gcl_score_form: str = "v4"
+    # False にすると v3 以前の素の randperm 負例に戻す(負例修正の ablation 用)。
+    # 「負例」に同ドメインが約 1/num_domains の割合で混入する。
+    gcl_neg_resample: bool = True
     # このステップ数まで GCL 損失の勾配をエンコーダ・B・M へ流さない(スコアラーは学習する)。
     # 係数 0 の warmup はスコアラーを恒久的に潰すため使えないので、逆伝播だけ切る方式にする。
     gcl_detach_until: int = 0
@@ -140,6 +143,8 @@ class GCLSAEConfig:
     lingam_eval_batches: int = 20
     mcc_threshold: float = 0.9
     independence_threshold: float = 0.15
+    # SHD のエッジ判定閾値。真値の最小エントリ(w_inst=0.2)の半分を既定とする。
+    shd_threshold: float = 0.1
 
     # --- 実験管理 ---
     fix_version: str = "v4_negsampling_fix"
