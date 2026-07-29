@@ -41,6 +41,8 @@
     <li><a href="#d0722">2026-07-22: seed 依存性の決着と GCL 必要性</a></li>
     <li><a href="#d0726">2026-07-26: Phase B 始動 — SHD 導入・後処理の誤り発覚・A8 の予測外れ</a></li>
     <li><a href="#d0727">2026-07-27: A8 仮説の否定・ベースライン比較・負例修正の再現</a></li>
+    <li><a href="#d0728">2026-07-28: スケール実験と、比較実験の交絡の発覚</a></li>
+    <li><a href="#d0729">2026-07-29: 比較対象の取り違えが判明 — 先行研究の公式実装との直接比較</a></li>
   </ol>
 </div>
 
@@ -516,6 +518,226 @@ Phase A の最後の関門「エンコーダ込みでの GCL 必要性の実証�
       失敗 seed が別々の組で出た上でどちらも消えているので、偶然では説明しにくい。
       効いているのは「良い seed を良くする」ではなく<strong>「失敗 seed を作らない」</strong>方向。
       次は誤ラベル率を明示的なハイパラにして機序を確定させる。
+    </p>
+  </div>
+</div>
+</section>
+
+<section>
+<h2 id="d0728">2026-07-28: スケール実験と、比較実験の交絡の発覚</h2>
+
+<div class="timeline">
+  <div class="tl-item">
+    <div class="tl-date">2026-07-28 ①</div>
+    <div class="tl-title">h_dim 3→5→8: 表現の同定は次元に耐えるが、構造復元は耐えない</div>
+    <p class="small">
+      真値を任意次元へ一般化した上で 100k × 5 seeds。<strong>MCC は h_dim=8 でも 5/5 seeds が 0.9 以上</strong>
+      (0.9786 ± 0.0196)なのに、<strong>エッジ数で正規化した SHD は 0.00 → 0.30 → 0.50 と単調に悪化</strong>する。
+      「エッジが増えたぶん SHD が増えただけ」では説明できず、1 エッジあたりの復元精度が落ちている。
+      h_dim=8 は seed 分散も小さい(± 0.314)ので、失敗 seed ではなく系統的な限界。
+      <strong>スケーラビリティは limitation として明示する</strong>。学習不足か容量限界かの切り分け(300k)は未実行。
+      なお DoD の絶対値 0.5 は h_dim=3 のエッジ 6 本を前提にした値で、次元をまたいで使えない。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-28 ②</div>
+    <div class="tl-title">合成データが「非線形観測」になっていなかった</div>
+    <p class="small">
+      Linear IDOL が単独 seed で MCC 0.9673 まで出たことから「線形エンコーダで足りてしまうのでは」と疑い、
+      <code>nonlinear_scale</code> を 0.0 / 0.25 / 0.5 / 1.0 で振った(本手法・Linear IDOL とも各 5 seeds)。
+      あわせて観測写像そのものの非線形度を測ったところ、
+      <strong>既定の nl=0.25 は線形当てはめ R² = 0.9993 — 線形で説明できない分は分散の 0.075%(残差振幅 3.1%)</strong>、nl=1.0 でも R² 0.991 だった。
+      <code>tanh</code> は単調で、|Ah| の平均が 2.61 の領域では飽和も緩い。
+      <strong>この設定で得た結果は、非線形性について肯定・否定どちらの主張の根拠にもならない</strong>。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-28 ③</div>
+    <div class="tl-title">ベースライン比較に交絡 — 線形手法の敗北は非線形性のせいではなかった</div>
+    <p class="small">
+      <strong>完全な線形観測(nl=0.0)でも Linear IDOL は MCC 0.81 / 構造誤差 2.398 / DoD 0/5</strong> と、
+      nl=1.0 と同程度に失敗する。MCC は非線形度にまったく反応しない(0.795–0.810)。<br>
+      原因は<strong>「最小差分」プロトコルが 2 つを同時に変えていること</strong>:
+      ① 観測の非線形化、② 識別性の源泉を辞書アンカーからドメイン変調へ置き換え。
+      Linear IDOL は②を使う機構を持たないので①の有無にかかわらず負ける。
+      つまり<strong>非線形性の効果を分離した比較になっていない</strong>。しかも①自体が実質動いていなかった(②)。<br>
+      <strong>危うかった点</strong>: nl=0.25 の 1 点だけで比較表を作っていたら「非線形設定で線形手法が失敗する」という
+      <strong>誤った因果の主張</strong>を論文に書くところだった。対照条件(nl=0.0)と、
+      変数が本当に動いているかの直接測定(R²)で露見した。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-28 ④</div>
+    <div class="tl-title">論文の看板の再検討(未決)</div>
+    <p class="small">
+      現在の実験群が支持しているのは「非線形拡張」ではなく<strong>「同定の源泉をアンカーから
+      補助変数へ置き換えられること」</strong>。選択肢は A(nl ≥ 2.0 や MLP 混合で非線形性を実質的に強める)/
+      B(看板を識別性の源泉の置き換えに組み替え、今ある結果をそのまま使う)/ C(両方)。
+      <strong>nl=0.0 を対照に持っているので、A を選べば非線形性の純粋な寄与を分離できる設計は手元にある</strong>。<br>
+      なおこれは Phase A/B の他の結果(GCL の必要性・スパース最小性・ablation・SAE+LiNGAM との比較)を
+      否定しない。影響するのは論文の看板と、非線形性を前面に出した動機付けの部分だけ。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-28 ⑤</div>
+    <div class="tl-title">原論文は合成実験の数値を報告していなかった — 比較方針の確定</div>
+    <p class="small">
+      比較方針を「他人の実装を自分で回す」から「<strong>原論文に記載された結果と同等以上を示す</strong>」へ切り替えるため、
+      原論文(38 ページ)の実験節と付録を精読した。判明したのは、
+      <strong>付録 A.3.1 の固定構造実験(我々が最小差分の元にしているもの)は図のみで数値表を持たない</strong>こと
+      (主指標は MCC、構造復元の数値は無し)。定量で並べられるのはスケーラビリティ実験の MCC ≈ 0.9 だけで、
+      次元が違いすぎて比較にならない。<br>
+      → 方針は「<strong>定量は自前指標(MCC / B_err / M_err / SHD)、定性は原論文と同形式の図</strong>」の二段構え。
+      <strong>原論文が数値を出していないこと自体、定量評価を導入したことが差分になる</strong>。<br>
+      副産物: 原論文のハイパラの多く(<strong>lr 8e-3 / wd 6e-4 / M の L1 1e-3</strong>)は我々が既に継承していた。
+      実質の差分は 6 点(観測の非線形化 / ドメイン変調 / M の制約 / B の L1 / length / GCL)に確定。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-28 ⑥</div>
+    <div class="tl-title">Figure 3 形式の図を作成 — 参照パネルが無いと自分の結果を不当に悪く見せる</div>
+    <p class="small">
+      <code>make_paper_figure.py</code> で原論文 Figure 3 と同じ 5 パネルを生成できるようにした。
+      ここで問題が一つ: 我々の相関行列は非対角が 0.60/0.81/0.69 と高く、原論文の図と並べると復元が悪く見える。
+      しかし<strong>真の潜在変数どうしの相関</strong>を測ると 0.58/0.78/0.67 とほぼ同値で、
+      非対角は<strong>推定誤差ではなくデータ側の性質</strong>だった(burn-in で h が定常化するため。
+      原論文は length=1 で h₀ が独立なので非対角がほぼ 0)。参照パネル (f) として図に追加した。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-28 ⑦</div>
+    <div class="tl-title">原論文設定からの梯子 — 各要素の役割が分離でき、より良い標準プロトコルが見つかった</div>
+    <p class="small">
+      原論文の設定(段1)から現行プロトコル(段4)へ<strong>1 変数ずつ</strong>動かす梯子を 5 seeds × 50k で実行し、
+      交絡なく寄与を分離した。<br>
+      <strong>段1(原論文の設定)は我々の実装では再現できない</strong>: B̂ の対角 0.22(真値 1.0)、M̂ ≤ 0.003、
+      gcl_loss は 5/5 seeds で ln4 ちょうど。この条件には同定の源泉が何も無い
+      (ドメイン変調なし = SV rank 0、GCL は死)。seed 分散がほぼゼロ(± 0.0066)なのは確定的な失敗モードの証拠。<br>
+      <strong>【2026-07-29 訂正】</strong>この段は「原論文の設定の再現」ではなく
+      <strong>「我々のモデルを原論文のデータ生成過程で回した条件」</strong>。原論文の手法は
+      エンコーダが <code>pinv(A)</code> でデコーダと結合した別構造のモデルで、失敗の原因は
+      「辞書アンカーが無いから」ではなく<strong>モデル構造の違い</strong>だった。<br>
+      <strong>役割の分離</strong>: ドメイン変調 + GCL → B の復元(2.839 → 1.701)/
+      burn-in → <strong>表現の同定</strong>(MCC 0.894 → 0.986、ただし構造は改善せず)/
+      <strong>off_diag + NOTEARS → 構造の復元</strong>(1.523 → 0.397、SHD 3 → 0)/ 非線形観測 → 悪化させない。<br>
+      <strong>外れた予測</strong>: 「B の L1 の非対称(M 1e-3 対 B 1e-8)が M 復元を阻んでいる」と考えたが、
+      対称化しても届かず(1.523)、決め手は <code>tril</code> → <code>off_diag</code> だった。
+      tril は「インデックス順 = 真の因果順序」を仮定するが、学習で得られる潜在変数の順序は任意なので、
+      順序が一致しない seed では真の M を<strong>構造的に表現できない</strong>
+      (2026-07-19 に理論的理由で tril を捨てた判断が 5 seeds で実証された)。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-28 ⑧</div>
+    <div class="tl-title">新しい標準プロトコル候補 — 原論文の真値のまま 5/5 seeds で構造完全復元</div>
+    <p class="small">
+      梯子の最終段 4f は <code>paper_min_delta</code> と <strong>真値の設定 1 点しか違わない</strong>
+      (4f = 原論文の真値、現行 = a8_fixed)。しかも <strong>50k steps(原論文と同じ)で
+      MCC 0.9950 ± 0.0048 / 構造誤差 0.397 ± 0.105 / SHD = 0 が 5/5 seeds</strong> と、現行(0.629 ± 0.474、SHD=0 は 4/5)を上回る。<br>
+      これは論文にとって大きい: <strong>真値を一切変更せず</strong>、<strong>ステップ数も原論文と同じ</strong>、
+      lr / wd / M の L1 も元々同一という条件で、構造を完全復元できる。
+      2026-07-19 の a8_fixed への真値変更が headline から不要になり、<strong>「真値を作り替えた」批判が消える</strong>。
+      差分として残るのは我々の貢献だけになり、梯子がそのまま contribution の分解表になる。<br>
+      <strong>副次的発見</strong>: 同じ真値で 50k → 100k にすると 0.397 → 0.492(標準偏差 0.105 → 0.343)と悪化する。
+      <strong>後期劣化は 1e-3 で完全には消えておらず軽度に残存していた</strong>(2026-07-21 の結論の修正)。<br>
+      差し替え前に、ステップ数の最適点(30k/50k/70k)と新しい seed での再現を確認する。<br>
+      <strong>【2026-07-29 追記】5/5 は seed 44–48 固有だった</strong>。新しい seed 49–53 では 2/5 しか SHD=0 にならず、
+      10 seeds 通算では 7/10。真値を a8_fixed と比べても 10 seeds では<strong>完全に互角</strong>
+      (SHD=0 が 7/10 で一致、失敗 seed が違うだけ)。標準プロトコルの真値は差し替えず、
+      <strong>両方を報告する</strong>(本実験は理論と整合する a8_fixed、頑健性チェックとして原論文の真値)。
+      確定した変更はステップ数 100k → 50k のみ。
+    </p>
+  </div>
+</div>
+</section>
+
+<section>
+<h2 id="d0729">2026-07-29: 比較対象の取り違えが判明 — 先行研究の公式実装との直接比較</h2>
+
+<div class="timeline">
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-29 ①</div>
+    <div class="tl-title">「先行研究のベースライン」が別論文の手法だった</div>
+    <p class="small">
+      それまで比較対象にしていた <code>examples/linear_idol_model.py</code> は <strong>IDOL</strong> の実装で、
+      これは Song が「既存 CRL 手法は Jacobian 計算のコストが高い」ことを示すために引用した
+      <strong>別論文の手法</strong>(原論文 5.1 節「We take IDOL as a representative method」)。
+      本研究が拡張しようとしている Song の手法は公式実装 <code>complete-3.py</code> の
+      <code>LinearTempInstICA</code> で、<strong>モデル構造が別物</strong>
+      (エンコーダが <code>pinv(A)</code> でデコーダと結合、M は <code>tril(diagonal=-1)</code> で正しい)。<br>
+      これにより 2 点を訂正: <strong>(a) 「実装の 3 つの縮退」は IDOL 固有</strong>で先行研究一般の話ではない
+      (とくに自己ループによる自明解 M=I は IDOL の <code>diagonal=1</code> に起因し、Song は持たない)。
+      <strong>(b) 梯子の段1 は「原論文の設定の再現」ではなく</strong>「我々のモデルを原論文のデータ生成過程で
+      回した条件」で、失敗の説明「辞書アンカーが無いから」も誤りだった(実際はモデル構造の違い)。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-29 ②</div>
+    <div class="tl-title">公式実装をそのまま動かし、原論文が出していない数値を作った</div>
+    <p class="small">
+      公式実装を <code>reference/complete_3_song.py</code> にベンダリング(改変しない)。
+      同ファイルはトップレベルに学習ループを持つため、<strong>AST でクラス定義だけを取り出して実行</strong>する
+      ラッパー <code>baseline_song.py</code> を作った。損失・最適化も原実装どおりで、
+      データだけ本リポジトリの生成器を使う(両手法に完全に同一のデータを見せるため)。<br>
+      <strong>Song の手法 × Song のプロトコル(10 seeds): MCC 0.9914 ± 0.0051 だが構造復元は SHD 中央値 2.0 / DoD 0/10</strong>。
+      Figure 3 は「precisely recovered」と読めるが、定量すると 2 エッジ以上を取り違えている。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-29 ③</div>
+    <div class="tl-title">交絡のない直接比較 — 優位は本物だが、非線形性由来ではない</div>
+    <p class="small">
+      共通データで <code>nonlinear_scale</code> だけを動かし、両手法を 10 seeds で重ね描き。
+      <strong>本手法が全水準で構造復元に優る</strong>(SHD 1.0–2.4 対 2.5–3.7)。<br>
+      ただし<strong>差は nl=0.0(完全な線形観測)の時点で既についており</strong>(1.20 対 2.50)、
+      非線形性を上げても広がらない。<strong>非線形性は両手法を同程度に劣化させる</strong>
+      (MCC は Song 0.995→0.930、本手法 0.995→0.943 で並行)。
+      → 「非線形観測下で線形手法が壊れる」の否定は<strong>これで 3 度目</strong>。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-29 ④</div>
+    <div class="tl-title">2×2 で仮定のトレードオフが対称に出た</div>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th></th><th>Song データ(補助変数なし)</th><th>我々のデータ(補助変数あり)</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Song の手法</strong></td><td class="num">MCC 0.9914 / SHD 2.0</td><td class="num">MCC 0.9951 / SHD 2.0</td></tr>
+        <tr><td><strong>GCL-SAE</strong></td>
+            <td class="num"><strong>MCC 0.8650 ± 0.0053</strong> / SHD 2.5<br><span class="small muted">MCC ≥ 0.9 が 0/10</span></td>
+            <td class="num">MCC 0.9934 / <strong>SHD 0.0</strong></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="small">
+      我々の手法は<strong>補助変数が無いと表現すら同定できない</strong>(標準偏差 ± 0.0053 = 確定的な失敗)。
+      一方 Song の手法は<strong>どちらのデータでも動く</strong>。差がつくのは構造復元だけで、
+      Song はどちらでも SHD 中央値 2.0 で頭打ち、我々は自分の設定でのみ 0.0 に到達する。<br>
+      → 支持される主張は「非線形性で線形手法が壊れる」ではなく
+      <strong>「補助変数を仮定できる場合に限り、構造の分解まで正確に同定できる」</strong>。
+      両手法は<strong>どちらが優れているかではなく、どの仮定に立つかで棲み分ける</strong>。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-29 ⑤</div>
+    <div class="tl-title">方針決定 — 看板は「非線形拡張」に置く</div>
+    <p class="small">
+      理論(非線形微分同相下での同定可能性、仮定 A1–A8)を看板として主張する。
+      ただし<strong>現行ベンチマークではそれを実験的に支持できていない</strong>ことは記録しておく:
+      tanh 摂動は nl=4.0 でも 1−R² = 6.4% で、線形写像 + 座標ごとの単調な歪みの域を出ない。<br>
+      残る手段は<strong>可逆ランダム MLP 混合</strong>(<code>x = W₂·LeakyReLU(W₁h)</code>、非線形 ICA 系の標準)。
+      座標をまたいだ非線形な絡み合いが生じるため質的に異なる検証になる。
     </p>
   </div>
 </div>

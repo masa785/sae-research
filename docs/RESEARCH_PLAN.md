@@ -116,6 +116,19 @@ anchor_M=0 → B_err 0.150 / M_err 0.130 で復元成功(RESEARCH_LOG 参照)。
   (既定の 8 では静かに同定不能になる)。z_dim/h_dim 比と nonlinear_scale は未着手。
 - **完了条件 (DoD)**: 上記 4 種の表・図が results/ に揃い、「非線形設定における同定可能性を実証的に支持する」主張が成立するか判定できる。
 
+### Phase B の運用ルール【2026-07-29 更新】
+
+- **マルチシード統計は seed ≥ 10 で報告する**(旧「seed ≥ 5」から改定)。5 seeds では
+  失敗 seed を引くかどうかで平均が倍近く変わることが実測された(同一設定で 0.397 ± 0.105 対
+  1.048 ± 0.884)。5 seeds で出た「5/5 で SHD=0」も 10 seeds では 7/10 に落ちている。
+- **ステップ数は 50k**(`paper_min_delta.yaml` に明示)。30k/50k/70k/100k で単調劣化。
+- **DoD の閾値 0.5 は h_dim=3(エッジ 6 本)専用**。次元をまたぐ比較には
+  SHD/エッジ数など正規化した基準を使う。
+- **比較対象の識別**: 本研究が拡張しようとしているのは Song et al.
+  (`synthetic/reference/complete_3_song.py` の `LinearTempInstICA`)。
+  `examples/linear_idol_model.py` の **IDOL は Song が計算コスト比較のために引用した別手法**で、
+  先行研究の代表ではない(2026-07-29 に取り違えが判明)。IDOL は付録扱い。
+
 ## Phase C — LLM 実データ適用
 
 - examples/ の活性化抽出パイプライン(nnsight + dictionary_learning、シャッフル無効化済み)を GCL-SAE の学習ループに接続するアダプタを書く。

@@ -24,7 +24,7 @@
 <main class="wrap">
 
 <div class="page-head">
-  <div class="eyebrow">2026-07-27 時点</div>
+  <div class="eyebrow">2026-07-29 時点</div>
   <h1>非線形 GCL-SAE の同定可能性 — 研究の現在地</h1>
   <p class="lede">
     SAE による LLM 内部表現の分解と因果表現学習を統合し、非線形エンコーダの下でも
@@ -67,7 +67,7 @@
 </section>
 
 <section>
-  <h2 id="phaseb">Phase B の進行状況(2026-07-27)</h2>
+  <h2 id="phaseb">Phase B の進行状況(2026-07-29)</h2>
   <div class="grid cols-4">
     <div class="card stat ok">
       <span class="label">構造を完全復元した seed(SHD = 0)</span>
@@ -80,9 +80,9 @@
       <span class="note">事後 LiNGAM の適用先を修正(修正前は 0/6)</span>
     </div>
     <div class="card stat ok">
-      <span class="label">ベースライン比較(構造誤差)</span>
-      <span class="value">0.63</span>
-      <span class="note">Linear IDOL 2.41 / SAE+LiNGAM 3.68 に対し本手法。DoD はベースライン <strong>0/5</strong></span>
+      <span class="label">先行研究との比較(SHD 中央値)</span>
+      <span class="value">0.0</span>
+      <span class="note">Song の公式実装は <strong>2.0</strong>(どちらのデータでも頭打ち)。10 seeds</span>
     </div>
     <div class="card stat">
       <span class="label">ablation の進捗</span>
@@ -92,8 +92,49 @@
   </div>
   <p class="small muted">
     詳細は<a href="results.html#phaseb">数値結果 §5</a>・<a href="results.html#baselines">§6</a>。
-    残るはスケール実験(h_dim 3 → 5 → 8。真値の一般化と config は準備済み、実行待ち)。
+    スケール実験は h_dim と nonlinear_scale が完了(<a href="results.html#scale">§7</a>)。残るは z_dim 比と h_dim=8 の長ステップ切り分け。
   </p>
+
+  <div class="callout bad">
+    <span class="label">比較対象を取り違えていた(2026-07-29)</span>
+    「先行研究のベースライン」として扱っていた <code>examples/linear_idol_model.py</code> は
+    <strong>IDOL</strong>(Song が計算コスト比較のために引用した<strong>別論文の手法</strong>)だった。
+    本研究が拡張するのは Song の公式実装 <code>LinearTempInstICA</code>。
+    これを改変せずに動かして比較をやり直した(<a href="results.html#songcmp">数値結果 §9</a>)。<br>
+    結果: <strong>本手法は全非線形度で構造復元に優る</strong>(SHD 1.0–2.4 対 2.5–3.7)が、
+    <strong>差は線形観測の時点で既についており非線形性由来ではない</strong>。
+    2×2 で仮定のトレードオフが対称に出た ── 我々は補助変数が無いと表現すら同定できず
+    (MCC 0.8650、10/10 が 0.9 未満)、Song はどちらのデータでも動く(MCC 0.991–0.995)。
+    支持される主張は<strong>「補助変数を仮定できる場合に限り、構造の分解まで正確に同定できる」</strong>。
+  </div>
+
+  <div class="callout key">
+    <span class="label">標準プロトコルの検討: ステップ数は 50k に確定、真値は両方報告</span>
+    原論文の設定から 1 変数ずつ動かす梯子(<a href="results.html#ladder">数値結果 §8</a>)で、
+    <strong>ステップ数は 30k/50k/70k/100k で単調に劣化する</strong>ことが判明
+    (0.377±0.062 / 0.397±0.105 / 0.449±0.188 / 0.492±0.343)。
+    <strong>後期劣化は L1=1e-3 で完全には消えておらず軽度に残存していた</strong>。
+    → <strong>標準を 50k に確定</strong>(<code>paper_min_delta.yaml</code> に明示)。<br>
+    真値については、5 seeds で見えた「原論文の真値が優る」は<strong>seed 由来のノイズ</strong>だった
+    (10 seeds では a8_fixed と完全に互角。SHD=0 が 7/10 で一致し、失敗する seed が違うだけ)。
+    → 差し替えず<strong>両方報告する</strong>: 本実験は理論と整合する a8_fixed、
+    頑健性チェックとして原論文の真値。これで「真値を作り替えた」批判にも答えられる。<br>
+    <strong>マルチシード統計は seed ≥ 10 を標準にする</strong>
+    (5 seeds では失敗 seed を引くかで平均が倍近く変わる: 0.397±0.105 対 1.048±0.884)。
+  </div>
+
+  <div class="callout warn">
+    <span class="label">方針: 看板は「非線形拡張」に置く(2026-07-29 決定)。ただし実験的裏付けは未達</span>
+    理論(非線形微分同相下での同定可能性、仮定 A1–A8)を看板として主張する。
+    一方で<strong>「非線形観測下で線形手法が壊れる」は 3 度否定されている</strong>
+    (07-27 の IDOL、07-28 の nl スイープ、07-29 の Song 公式実装)。
+    原因は<strong>現行ベンチマークの非線形性が弱いこと</strong>: tanh 摂動は
+    nl=4.0 でも線形で説明できない分が分散の 6.4% にとどまり、
+    「線形写像 + 座標ごとの単調な歪み」の域を出ない(<a href="results.html#scale">§7 の R² 表</a>)。<br>
+    残る手段は<strong>可逆ランダム MLP 混合</strong>(<code>x = W₂·LeakyReLU(W₁h)</code>、非線形 ICA 系の標準)での検証。
+    座標をまたいだ非線形な絡み合いが生じるため質的に異なる。
+    <strong>Phase A/B の他の結果は影響を受けない</strong>。
+  </div>
 
   <div class="callout key">
     <span class="label">SHD で見ると GCL の寄与は質的な差だった</span>
@@ -125,13 +166,15 @@
       </p>
     </div>
     <div class="card">
-      <h3>ベースライン実装の縮退を潰してから比較した</h3>
+      <h3>IDOL 実装の縮退(付録扱い)</h3>
       <p class="small">
-        Linear IDOL は既定設定だと <code>tril(M, diagonal=1)</code> が対角を残すため
+        IDOL は既定設定だと <code>tril(M, diagonal=1)</code> が対角を残すため
         <strong>M = I / B = 0 で残差ゼロの自明解</strong>に落ちる(他に潜在スケールのゲージ自由、
         スパース性が予測値にかかる、の計 3 つ)。射影で潰し、真値によるグリッド探索(28 本)で
-        最良設定を与えた上で比較した。3 つの縮退は GCL-SAE 側の
-        <code>M_mask</code> / <code>kl_div</code> / スパース性のかけ分けと 1 対 1 で対応する。
+        最良設定を与えた上で比較した。<br>
+        <strong>ただしこれは IDOL 固有</strong>で、先行研究(Song)の実装は
+        <code>tril(M, diagonal=-1)</code> で自己ループ問題を持たない。
+        「既存実装を合成データで動かす際の落とし穴」として付録に置く。
       </p>
     </div>
   </div>
@@ -260,9 +303,44 @@
       </tr>
       <tr>
         <td>Phase B ⑤</td>
-        <td>スケール実験(h_dim 3 → 5 → 8、z_dim/h_dim 比、nonlinear_scale)。
-          真値の一般化・A8 検証・config は準備済み。h5 の実行が中断されたまま</td>
-        <td><span class="badge todo">実行待ち</span></td>
+        <td>スケール実験。<strong>h_dim 3→5→8</strong>(MCC は耐えるが構造復元は耐えない。
+          SHD/エッジ 0.00 → 0.30 → 0.50)と <strong>nonlinear_scale 0.0–1.0</strong>(本手法は横ばい、
+          ベースラインは非線形度に無反応)は完了。z_dim 比と h_dim=8 の長ステップ切り分けは未実行</td>
+        <td><span class="badge active">一部完了</span></td>
+      </tr>
+      <tr>
+        <td>Phase B ⑥</td>
+        <td><strong>論文の看板の決定</strong>。比較実験の交絡が判明したため、
+          「非線形拡張」を主張として維持するか(nl ≥ 2.0 / MLP 混合の追加実験が必要)、
+          「識別性の源泉の置き換え」に組み替えるか(今ある結果で成立)の判断</td>
+        <td><span class="badge fail">未決</span></td>
+      </tr>
+      <tr>
+        <td>Phase B ⑦</td>
+        <td><strong>原論文設定からの梯子</strong>。段1(原論文の設定)は我々の実装では再現できない
+          (辞書アンカーが無い)一方、1 変数ずつ動かすことで各要素の役割を分離できた。
+          最終段 4f が現行を上回り、<strong>新しい標準プロトコル候補</strong>に</td>
+        <td><span class="badge done">完了</span></td>
+      </tr>
+      <tr>
+        <td>Phase B ⑧</td>
+        <td><strong>標準プロトコルの確定</strong>。ステップ数を <strong>50k</strong> に確定
+          (30k/50k/70k/100k で単調劣化)。真値は 10 seeds で互角のため差し替えず<strong>両方報告</strong>。
+          マルチシード統計は <strong>seed ≥ 10</strong> を標準に</td>
+        <td><span class="badge done">完了</span></td>
+      </tr>
+      <tr>
+        <td>Phase B ⑨</td>
+        <td><strong>先行研究の公式実装との直接比較</strong>。比較対象の取り違え(IDOL ≠ Song)を是正し、
+          Song の <code>LinearTempInstICA</code> を改変せず実行。2×2 で仮定のトレードオフが対称に出た</td>
+        <td><span class="badge done">完了</span></td>
+      </tr>
+      <tr>
+        <td>Phase B ⑩</td>
+        <td><strong>可逆 MLP 混合での検証</strong>。看板を「非線形拡張」に置くと決めたが、
+          現行ベンチマーク(tanh 摂動)では非線形性が弱く実験的裏付けが得られていない。
+          座標をまたいだ非線形混合で再検証する</td>
+        <td><span class="badge todo">次の一手</span></td>
       </tr>
       <tr>
         <td>Phase C</td>
@@ -293,7 +371,7 @@
 
 <footer class="foot">
   数値はすべて実測値。一次資料は <code>docs/RESEARCH_LOG.md</code> と <code>results/synthetic/</code>。
-  本ページは 2026-07-27 までの内容を反映。
+  本ページは 2026-07-29 までの内容を反映。
 </footer>
 
 </main>
