@@ -1,0 +1,61 @@
+# 段4a: 段3 に **burn-in(length=5)だけ** を足す(段3 との差分はこの1点のみ)
+
+
+# 原論文 (arXiv:2509.23323) 付録 A.3.1「固定構造実験」を本リポジトリの実装で再現する設定。
+#
+# 目的: 原論文は合成実験の数値表を持たず図のみ(Figure 3)なので、
+# 「同等以上」を数値で言うには我々の実装で原論文の設定を再現し、
+# そこからの差分として現行プロトコルの数値を並べる必要がある。
+#
+# 原論文の記載(付録 A.3.1)と対応:
+#   - 真値 B = [[0.4,0.6,0],[0,1,0],[0,0,1]], M = 下副対角 w_inst=0.2 → true_matrix_variant: paper
+#   - z_0 ~ U(0,1)                                                  → h0_scale: 1.0
+#   - eps: ラプラス scale 1.0、**ドメイン変調なし**                  → domain_scale_low = high = 1.0
+#   - 観測 x_t = A z_t(**線形混合**、A は 3x3 ランダム)           → nonlinear_scale: 0.25
+#   - length 1(2 時刻)                                             → length: 5
+#   - 50,000 steps / batch 1024 / Adam lr 8e-3 / wd 6e-4             → 既定と一致(total_steps で指定)
+#   - L1: M に 1e-3、B に 1e-8                                       → target_coeffs
+#   - 「M に下三角制約を課して同定性を確保」                          → M_mask: tril
+#   - 損失は再構成 + KL + L1(**GCL は無い**)                        → gcl: 0.0 / notears: 0.0 / anchor: 0.0
+#
+# 注意: この設定では**ドメイン変調が無いので SV 条件が成立しない**(rank 0)。
+# 起動時の SV チェックが ✗ を出すのは想定どおりで、本手法の同定の源泉(補助変数)が
+# 存在しない条件であることを意味する。原論文の同定は非ガウス性 + 線形観測 +
+# 辞書アンカー + スパース性に依拠しており、辞書アンカーは本実装には無い。
+
+x_dim: 3
+h_dim: 3
+z_dim: 12
+length: 5
+w_inst: 0.2
+noise_type: laplace
+noise_scale: 1.0
+num_domains: 8
+nonlinear_scale: 0.25
+
+true_matrix_variant: paper
+domain_param_mode: scaleonly
+domain_mu_range: 0.0
+domain_scale_low: 0.6     # 段2: ドメイン変調を入れる(本手法の同定の源泉)
+domain_scale_high: 1.4
+h0_scale: 1.0
+
+M_mask: tril              # 原論文の下三角制約
+gcl_score_form: k1        # GCL 係数 0 なので実質未使用(乱数消費順序を現行と揃えるため k1 のまま)
+
+warmup_start:
+  gcl: 0
+warmup_end:
+  gcl: 0
+
+target_coeffs:
+  kl_div: 0.1
+  M_sparsity: 1.0e-3      # 原論文の値
+  B_sparsity: 1.0e-8      # 原論文の値
+  z_sparsity: 1.0e-4
+  gcl: 0.5                # 段2: GCL を入れる
+  notears: 0.0            # 下三角制約を使うので非巡回性ペナルティは不要
+  anchor_M: 0.0
+  anchor_B: 0.0
+
+fix_version: ladder4a_len5

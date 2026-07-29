@@ -155,8 +155,12 @@ def main():
         if "=" not in spec:
             raise SystemExit(f"--group は 'ラベル=glob' 形式で指定する: {spec!r}")
         label, pattern = spec.split("=", 1)
+        # 1 グループに複数の glob をカンマ区切りで渡せる(別タグで回した同一条件をまとめる用)
+        run_dirs = []
+        for pat in pattern.split(","):
+            run_dirs.extend(glob.glob(pat.strip()))
         rows = []
-        for run_dir in sorted(glob.glob(pattern)):
+        for run_dir in sorted(set(run_dirs)):
             row = load_run(run_dir, scale_mode=args.scale_mode)
             if row is None:
                 print(f"[skip] 指標が読めない: {run_dir}")
