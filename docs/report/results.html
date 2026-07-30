@@ -45,6 +45,8 @@
     <li><a href="#scale">スケール実験: h_dim と nonlinear_scale</a></li>
     <li><a href="#ladder">原論文設定からの梯子(2026-07-28)</a></li>
     <li><a href="#songcmp">先行研究の公式実装との直接比較(2026-07-29)</a></li>
+    <li><a href="#mlpmix">可逆 MLP 混合 — L1 への回答(2026-07-31)</a></li>
+    <li><a href="#burnin">burn-in の切り分け(2×2 の根拠の訂正)</a></li>
     <li><a href="#mixing">混合と損失の直接比較</a></li>
     <li><a href="#sweeps">否定に終わったスイープ</a></li>
     <li><a href="#oracle">オラクル検証(2026-07-19)</a></li>
@@ -687,7 +689,9 @@
         <td class="num">MCC 0.9934 / sum 0.671 / <strong>SHD 0.0</strong><br>
             <span class="small muted">DoD 6/10</span></td></tr>
   </tbody>
-  <caption>我々の手法は<strong>補助変数が無いと表現すら同定できない</strong>(標準偏差 ± 0.0053 = 確定的な失敗)。
+  <caption><strong>【2026-07-31 訂正】</strong>我々の手法の MCC 0.8650 を当初「補助変数が無いと表現すら
+    同定できない」と解釈したが誤り。MCC を落としていたのは <code>length=1</code>(h₀ の分散不足)で、
+    補助変数が効くのは構造復元(<a href="#burnin">§10</a>)。
     一方 Song の手法は<strong>どちらのデータでも動く</strong>(MCC 0.991–0.995)。差がつくのは構造復元だけで、
     Song はどちらでも SHD 中央値 2.0 で頭打ち、我々は自分の設定でのみ 0.0 に到達する。</caption>
 </table>
@@ -708,7 +712,99 @@
 </section>
 
 <section>
-<h2 id="mixing">10. 混合の測定と損失の直接比較(seed 44)</h2>
+<h2 id="mlpmix">10. 可逆 MLP 混合 — L1 への回答(2026-07-31、10 seeds × 50k)</h2>
+<div class="callout key">
+  <span class="label">なぜ MLP 混合か</span>
+  先行研究の Limitation <strong>L1</strong>(「線形近似では LLM 活性化の非線形相互作用を捉えきれない」、
+  著者自身が future work に指名)に答えるには、<strong>座標をまたいだ非線形相互作用</strong>が必要。
+  従来の <code>x = Ah + s·tanh(Ah)</code> は「線形写像 + 座標ごとの単調な歪み」でしかなく、
+  s=4.0 でも 1−R² が 6.4% までしか届かなかった。<br>
+  <code>x = A2·LeakyReLU(A h; slope)</code>(非線形 ICA 系の標準)は非線形変換のあとに再度混ぜるため
+  座標が絡む。A・A2 は直交行列、LeakyReLU は単調なので<strong>可逆</strong>
+  (往復誤差は全水準で 1e-6 台と確認済み)。
+  <strong>slope=1.0 で LeakyReLU は恒等写像 = 厳密な線形</strong>となり、
+  同じ混合族の中に完全な対照条件を持てる ── 動かす変数は非線形性の 1 点だけ。
+</div>
+<div class="table-wrap">
+<table>
+  <thead><tr><th class="num">slope</th><th class="num">1−R²</th><th class="num">Song MCC</th><th class="num">Song sum</th><th class="num">Song SHD 中央値</th><th class="num">本手法 MCC</th><th class="num">本手法 sum</th><th class="num">本手法 SHD 中央値</th></tr></thead>
+  <tbody>
+    <tr><td class="num">1.0<br><span class="small muted">厳密に線形</span></td><td class="num">0.00%</td>
+        <td class="num">0.9943 ± 0.0031</td><td class="num">0.986</td><td class="num">4.0</td>
+        <td class="num">0.9914 ± 0.0104</td><td class="num">0.875</td><td class="num">2.0</td></tr>
+    <tr><td class="num">0.7</td><td class="num">3.07%</td>
+        <td class="num">0.9824 ± 0.0028</td><td class="num">1.083</td><td class="num">3.5</td>
+        <td class="num">0.9865 ± 0.0271</td><td class="num"><strong>0.599</strong></td><td class="num"><strong>0.0</strong></td></tr>
+    <tr><td class="num">0.5</td><td class="num">10.65%</td>
+        <td class="num">0.9387 ± 0.0293</td><td class="num">1.338</td><td class="num">4.0</td>
+        <td class="num">0.9885 ± 0.0123</td><td class="num"><strong>0.536</strong></td><td class="num">0.5</td></tr>
+    <tr><td class="num">0.3</td><td class="num">26.16%</td>
+        <td class="num"><strong>0.8179 ± 0.0753</strong></td><td class="num">1.989</td><td class="num">4.5</td>
+        <td class="num"><strong>0.9686 ± 0.0255</strong></td><td class="num"><strong>0.646</strong></td><td class="num"><strong>0.0</strong></td></tr>
+  </tbody>
+  <caption><strong>MCC ≥ 0.9 を満たす seed 数</strong>: Song は 10/10 → 10/10 → 9/10 → <strong>2/10</strong>、
+    本手法は全水準で <strong>10/10</strong>。<code>paper_min_delta.yaml</code> との差分は
+    <code>mixing_mode</code> / <code>mlp_slope</code> の 2 点のみ。</caption>
+</table>
+</div>
+<div class="callout key">
+  <span class="label">L1 に直接答えられた</span>
+  座標をまたいだ非線形混合の下で、線形観測を前提とした手法は
+  <strong>MCC 0.9943 → 0.8179 と単調に崩壊</strong>し、slope=0.3 では 10 seeds 中 8 つが MCC 0.9 を下回る
+  (構造誤差も 0.986 → 1.989 と倍増)。一方本手法は全水準で MCC 10/10、SHD 中央値 0.0〜2.0 を維持する。<br>
+  <strong>なぜ 3 度も否定されたかも説明がついた</strong>: tanh 摂動は 1−R² が 6.4% までしか届かず、
+  <strong>分離が始まる水準(10%〜26%)に到達していなかった</strong>。
+  効いていたのは混合の「強度」ではなく<strong>「質」(座標をまたぐか)</strong>だった。<br>
+  なお<strong>差がついたのは構造復元ではなく表現の同定(MCC)</strong>。当初の想定と違うが、主張としては強い。
+</div>
+<div class="callout warn">
+  <span class="label">要説明: 本手法の構造誤差が非線形性で改善している</span>
+  0.875 → 0.599 → 0.536 と、非線形性を上げるほど良くなる。機序の候補は
+  「線形混合(A2·A も直交行列)では座標が独立に近く縮約不定性が残りやすいのに対し、
+  非線形混合は座標を絡ませるため逆写像がより一意に定まる」。
+  非線形 ICA で「非線形性が同定を助ける」ことは知られているので矛盾はしないが、
+  <strong>論文に書くなら裏取りが要る</strong>(未検証)。
+</div>
+</section>
+
+<section>
+<h2 id="burnin">11. burn-in の切り分け — 2×2 の根拠の訂正(10 seeds × 50k)</h2>
+<p class="small muted">
+  2×2 の「データ軸」は<strong>4 つ同時に動いていた</strong>(真値 / length / nonlinear_scale / ドメイン変調)。
+  真値は 10 seeds で互角、nonlinear_scale は §9 の nl=0.0 行で影響なしと確認済み。
+  残る length とドメイン変調を分離するため、Song データに <strong>burn-in だけ</strong>を足した条件を回した。
+</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>条件(Song データからの差分)</th><th class="num">MCC</th><th class="num">B_err+M_err</th><th class="num">SHD 中央値</th><th class="num">MCC ≥ 0.9</th></tr></thead>
+  <tbody>
+    <tr><td>① そのまま(length=1、変調なし)</td><td class="num">0.8650 ± 0.0053</td>
+        <td class="num">2.842</td><td class="num">2.5</td><td class="num"><strong>0/10</strong></td></tr>
+    <tr><td>② <strong>+ burn-in のみ</strong>(変調なし)</td><td class="num"><strong>0.9870 ± 0.0080</strong></td>
+        <td class="num">1.356</td><td class="num">4.0</td><td class="num"><strong>10/10</strong></td></tr>
+    <tr><td>③ 我々のデータ(+ 変調 + nl)</td><td class="num">0.9934 ± 0.0096</td>
+        <td class="num"><strong>0.671</strong></td><td class="num"><strong>0.0</strong></td><td class="num">10/10</td></tr>
+  </tbody>
+  <caption>表現の同定(MCC)を回復させたのは <strong>burn-in であって補助変数ではない</strong>
+    (変調なしのまま 0.8650 → 0.9870)。補助変数が効くのは<strong>構造復元</strong>で、
+    ②→③ で MCC はほぼ変わらないのに SHD 中央値が 4.0 → 0.0 になる。</caption>
+</table>
+</div>
+<div class="callout warn">
+  <span class="label">訂正: 2×2 の結論は保たれるが根拠が変わる</span>
+  「補助変数が無いと表現すら同定できない」は<strong>誤り</strong>。MCC を落としていたのは
+  <code>length=1</code> による h₀ の分散不足(2026-07-19 の診断1 で特定済みの既知問題)。
+  役割は <strong>burn-in → 表現の同定 / 補助変数 → 構造の分解</strong>と分かれる。
+  2×2 の結論(「補助変数を仮定できる場合に限り構造の分解まで同定できる」)自体は保たれ、
+  根拠が「表現すら同定できない」→<strong>「表現は同定できるが構造の分解ができない」</strong>に変わる。
+  後者の方が理論(Theorem 1 と Corollary 1 の関係)とも整合する。<br>
+  <strong>教訓</strong>: 2×2 の軸が本当に 1 変数かを config の差分で確認する。
+  「データ」という括りで 4 変数をまとめて原因を取り違えた。
+</div>
+</section>
+
+<section>
+<h2 id="mixing">12. 混合の測定と損失の直接比較(seed 44)</h2>
 
 <h3>ĥ = L·h の当てはめ</h3>
 <div class="table-wrap">
@@ -751,7 +847,7 @@
 </section>
 
 <section>
-<h2 id="sweeps">11. 否定に終わったスイープ(すべて seed 44、30k)</h2>
+<h2 id="sweeps">13. 否定に終わったスイープ(すべて seed 44、30k)</h2>
 
 <div class="grid cols-2">
   <div>
@@ -830,7 +926,7 @@
 </section>
 
 <section>
-<h2 id="oracle">12. オラクル検証(2026-07-19、エンコーダなし、10k × 3 seeds)</h2>
+<h2 id="oracle">14. オラクル検証(2026-07-19、エンコーダなし、10k × 3 seeds)</h2>
 <div class="table-wrap">
 <table>
   <thead>
