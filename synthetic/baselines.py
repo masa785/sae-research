@@ -39,7 +39,7 @@ from tqdm import tqdm
 from eval_from_checkpoint import rebuild_ground_truth
 from gcl_sae.config import GCLSAEConfig
 from gcl_sae.data import generate_synthetic_data
-from gcl_sae.metrics import compute_shd
+from gcl_sae.metrics import align_signs, compute_shd
 from gcl_sae.model import OvercompleteTemporalCausalGCLSAE, topk_sparsify
 from utils import compute_mcc, create_matrix_figure
 
@@ -58,7 +58,7 @@ def load_linear_idol_class():
     return module.LinearIDOL
 
 
-def make_batch(cfg, B, M, A, U, domain_mu, domain_scale):
+def make_batch(cfg, B, M, A, U, domain_mu, domain_scale, A2=None):
     """train.py と同一の設定でバッチを1つ作り、最終2時刻を返す。"""
     batch = generate_synthetic_data(
         B=B, M=M, A=A, U=U, num_samples=cfg.batch_size,
@@ -66,6 +66,7 @@ def make_batch(cfg, B, M, A, U, domain_mu, domain_scale):
         num_domains=cfg.num_domains, nonlinear_scale=cfg.nonlinear_scale,
         domain_mu_range=cfg.domain_mu_range,
         domain_mu=domain_mu, domain_scale=domain_scale, h0_scale=cfg.h0_scale,
+        mixing_mode=cfg.mixing_mode, A2=A2, mlp_slope=cfg.mlp_slope,
     )
     return batch["X"][:, -2:, :], batch["H"][:, -2:, :], batch["u"]
 
@@ -98,8 +99,13 @@ def align_and_score(H_true, H_hat, B_est, M_est, B_true, M_true, shd_threshold):
     for name, B_c, M_c in [("raw", B_perm, M_perm), ("aligned", B_aligned, M_aligned)]:
         b_err = float(np.abs(np.abs(B_c) - B_true).sum())
         m_err = float(np.abs(np.abs(M_c) - M_true).sum())
+        # 符号整合版: 成分ごとの |.| は同定の等価類より緩く、どんな符号パターンでも通す。
+        # 許されるのは s_i s_j 倍の連動した反転だけなので、符号ベクトルを全探索して合わせる。
+        signed = align_signs(B_c, M_c, B_true, M_true)
         out[name] = {
             "B_err": b_err, "M_err": m_err, "sum_err": b_err + m_err,
+            "signed_B_err": signed["B_err"], "signed_M_err": signed["M_err"],
+            "signed_sum_err": signed["sum_err"], "signs": signed["signs"],
             **compute_shd(np.abs(B_c), np.abs(M_c), B_true, M_true, threshold=shd_threshold),
             "B_est": np.abs(B_c).tolist(), "M_est": np.abs(M_c).tolist(),
         }
@@ -118,7 +124,7 @@ def run_linear_idol(cfg, gt, device, steps, lr, wd, out_dir, coeffs):
     **B も M も全成分がゼロに潰れる**(誤差が真値の総和 3.4 と一致する)。
     比較として成立させるには係数のスイープが要るため、CLI から差し替えられるようにしてある。
     """
-    B, M, A, U, domain_mu, domain_scale = gt
+    B, M, A, U, domain_mu, domain_scale, A2 = gt
     LinearIDOL = load_linear_idol_class()
     model = LinearIDOL(x_dim=cfg.x_dim, z_dim=cfg.h_dim, tau=1, w=0.5,
                        noise_mode="lap", topk_sparsity=0).to(device)
@@ -154,7 +160,7 @@ def run_linear_idol(cfg, gt, device, steps, lr, wd, out_dir, coeffs):
 
     history = []
     for step in tqdm(range(steps), desc="linear_idol"):
-        X_np, _, _ = make_batch(cfg, B, M, A, U, domain_mu, domain_scale)
+        X_np, _, _ = make_batch(cfg, B, M, A, U, domain_mu, domain_scale, A2)
         # LinearIDOL の入力は (batch, x_dim, tau+1)
         Xp = torch.tensor(X_np, dtype=torch.float32).permute(0, 2, 1).to(device)
         loss_mse_Xt, loss_mse_Zt, loss_indep, loss_sp_B, loss_sp_M, loss_sp_Z = model(Xp)
@@ -171,7 +177,7 @@ def run_linear_idol(cfg, gt, device, steps, lr, wd, out_dir, coeffs):
 
     model.eval()
     with torch.no_grad():
-        X_np, H_np, _ = make_batch(cfg, B, M, A, U, domain_mu, domain_scale)
+        X_np, H_np, _ = make_batch(cfg, B, M, A, U, domain_mu, domain_scale, A2)
         Xp = torch.tensor(X_np, dtype=torch.float32).permute(0, 2, 1).to(device)
         # h_hat = F_enc^T x(線形エンコーダ)
         H_hat = torch.einsum("hd,bdt->bth", model.F_enc.T, Xp).cpu().numpy()
@@ -192,7 +198,7 @@ def run_sae_lingam(cfg, gt, device, steps, lr, wd, out_dir):
     """
     from lingam import DirectLiNGAM
 
-    B, M, A, U, domain_mu, domain_scale = gt
+    B, M, A, U, domain_mu, domain_scale, A2 = gt
     model = OvercompleteTemporalCausalGCLSAE(
         x_dim=cfg.x_dim, h_dim=cfg.h_dim, z_dim=cfg.z_dim, U=U, num_domains=cfg.num_domains,
         hidden_dim=cfg.hidden_dim, topk=cfg.topk, M_mask=cfg.M_mask, M_scale=cfg.M_scale,
@@ -205,7 +211,7 @@ def run_sae_lingam(cfg, gt, device, steps, lr, wd, out_dir):
 
     history = []
     for step in tqdm(range(steps), desc="sae_lingam"):
-        X_np, _, _ = make_batch(cfg, B, M, A, U, domain_mu, domain_scale)
+        X_np, _, _ = make_batch(cfg, B, M, A, U, domain_mu, domain_scale, A2)
         X = torch.tensor(X_np, dtype=torch.float32).to(device)
         z_list, x_hat_list = [], []
         for t in range(X.shape[1]):
@@ -227,7 +233,7 @@ def run_sae_lingam(cfg, gt, device, steps, lr, wd, out_dir):
     with torch.no_grad():
         h_prev, h_curr, H_list, H_hat_list = [], [], [], []
         for _ in range(cfg.lingam_eval_batches):
-            X_np, H_np, _ = make_batch(cfg, B, M, A, U, domain_mu, domain_scale)
+            X_np, H_np, _ = make_batch(cfg, B, M, A, U, domain_mu, domain_scale, A2)
             X = torch.tensor(X_np, dtype=torch.float32).to(device)
             h0 = model.z_to_h(topk_sparsify(model.encoder(X[:, 0, :]), model.topk)).cpu().numpy()
             h1 = model.z_to_h(topk_sparsify(model.encoder(X[:, 1, :]), model.topk)).cpu().numpy()

@@ -38,13 +38,17 @@ def rebuild_ground_truth(cfg):
     set_seed(cfg.seed)
     B, M = make_true_matrices(cfg.true_matrix_variant, w_inst=cfg.w_inst, h_dim=cfg.h_dim)
     A = special_ortho_group.rvs(cfg.x_dim).astype(np.float32)[:, :cfg.h_dim]
+    # mlp 混合の第2層。train.py と同じ位置(A の直後・U の前)で引くこと。
+    # tanh モードでは乱数を消費しないので既存ランと完全に一致する。
+    A2 = (special_ortho_group.rvs(cfg.x_dim).astype(np.float32)
+          if cfg.mixing_mode == "mlp" else None)
     U = generate_orthonormal_U(cfg.z_dim, cfg.h_dim)
     domain_mu, domain_scale = make_domain_params(
         cfg.domain_param_mode, cfg.num_domains, cfg.h_dim,
         mu_range=cfg.domain_mu_range,
         scale_low=cfg.domain_scale_low, scale_high=cfg.domain_scale_high,
     )
-    return B, M, A, U, domain_mu, domain_scale
+    return B, M, A, U, domain_mu, domain_scale, A2
 
 
 def evaluate_run(run_dir, device, wandb_mode="disabled", eval_seed=12345,
@@ -53,7 +57,7 @@ def evaluate_run(run_dir, device, wandb_mode="disabled", eval_seed=12345,
     ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
     cfg = GCLSAEConfig.from_dict(ckpt["config"])
 
-    B, M, A, U, domain_mu, domain_scale = rebuild_ground_truth(cfg)
+    B, M, A, U, domain_mu, domain_scale, A2 = rebuild_ground_truth(cfg)
     for name, regenerated, saved in [("A", A, ckpt["A_true"]), ("U", U, ckpt["U_true"]),
                                      ("B", B, ckpt["B_true"]), ("M", M, ckpt["M_true"])]:
         if not np.allclose(regenerated, saved, atol=1e-6):
@@ -79,7 +83,7 @@ def evaluate_run(run_dir, device, wandb_mode="disabled", eval_seed=12345,
     post = run_lingam_postprocess(
         model, cfg, B, M, A, U, device, _FakeRun(), wandb_mode=wandb_mode,
         out_dir=run_dir if save_figures else None,
-        domain_mu=domain_mu, domain_scale=domain_scale,
+        domain_mu=domain_mu, domain_scale=domain_scale, A2=A2,
     )
     if post is None:
         raise RuntimeError(f"{run_dir}: LiNGAM 後処理に失敗した(lingam 未インストール?)")

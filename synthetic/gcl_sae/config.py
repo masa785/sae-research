@@ -104,6 +104,12 @@ class GCLSAEConfig:
     domain_scale_low: float = 0.6
     domain_scale_high: float = 1.4
     h0_scale: float = 1.0
+    # 観測(混合)写像の種類。"tanh"(既定・従来動作)は x = A h + s·tanh(A h) で、
+    # 線形写像 + 座標ごとの単調な歪みにとどまる(s=4.0 でも線形当てはめの 1-R^2 が 6.4%)。
+    # "mlp" は x = A2·LeakyReLU(A h) で座標をまたいだ相互作用が入る(非線形 ICA 系の標準)。
+    # mlp_slope=1.0 なら LeakyReLU が恒等写像になり厳密な線形 = 同じ族の中の対照条件。
+    mixing_mode: str = "tanh"
+    mlp_slope: float = 0.2
 
     # --- 最適化 ---
     lr: float = 8e-3

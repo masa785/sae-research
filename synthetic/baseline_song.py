@@ -70,7 +70,7 @@ def load_song_model_class(path=REFERENCE):
 
 def run_song(cfg, gt, device, steps):
     """原実装のモデル・損失で学習する。データだけ本リポジトリの生成器を使う。"""
-    B, M, A, U, domain_mu, domain_scale = gt
+    B, M, A, U, domain_mu, domain_scale, A2 = gt
     LinearTempInstICA = load_song_model_class()
     # 原実装の z_dim は潜在次元そのもの(過完備でない)。本リポジトリの h_dim に対応する。
     model = LinearTempInstICA(x_dim=cfg.x_dim, z_dim=cfg.h_dim, M_mask=SONG_M_MASK).to(device)
@@ -78,7 +78,7 @@ def run_song(cfg, gt, device, steps):
 
     history = []
     for step in tqdm(range(steps), desc="song"):
-        X_np, _, _ = make_batch(cfg, B, M, A, U, domain_mu, domain_scale)
+        X_np, _, _ = make_batch(cfg, B, M, A, U, domain_mu, domain_scale, A2)
         X = torch.tensor(X_np, dtype=torch.float32).to(device)
         outputs = model(X)
         kl_div = torch.abs(outputs["eps_hat"]).mean()
@@ -97,7 +97,7 @@ def run_song(cfg, gt, device, steps):
 
     model.eval()
     with torch.no_grad():
-        X_np, H_np, _ = make_batch(cfg, B, M, A, U, domain_mu, domain_scale)
+        X_np, H_np, _ = make_batch(cfg, B, M, A, U, domain_mu, domain_scale, A2)
         X = torch.tensor(X_np, dtype=torch.float32).to(device)
         out = model(X)
         H_hat = out["z_hat"].cpu().numpy()

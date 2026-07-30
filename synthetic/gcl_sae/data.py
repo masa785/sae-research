@@ -96,10 +96,40 @@ def check_sv_condition(domain_scale):
     }
 
 
-def nonlinear_observation(H, A, nonlinear_scale=0.25):
+def nonlinear_observation(H, A, nonlinear_scale=0.25, mixing_mode="tanh",
+                          A2=None, mlp_slope=0.2):
+    """潜在 h から観測 x を作る混合写像。理論は可逆な滑らかな写像(微分同相)を要求する。
+
+    mixing_mode:
+      "tanh" (既定, 従来動作): x = A h + s·tanh(A h)
+          各座標で u -> u + s·tanh(u) と単調増加(導関数 1 + s·sech^2(u) > 0)なので
+          s によらず可逆。ただし**線形写像 + 座標ごとの単調な歪み**でしかなく、
+          座標をまたいだ非線形な相互作用が生じない。実測でも s=4.0 で線形当てはめの
+          1-R^2 が 6.4% にとどまる(2026-07-28)。
+      "mlp": x = A2 · LeakyReLU(A h; slope)
+          非線形 ICA 系(TCL / iVAE)の標準的な混合。非線形変換のあとに再度混ぜるため
+          **座標をまたいだ相互作用**が入る。A・A2 が可逆(直交行列)で LeakyReLU が
+          単調(slope > 0)なので合成も可逆。
+          **slope が非線形性の連続ノブになる**: slope=1.0 で LeakyReLU は恒等写像となり
+          x = A2 A h の**厳密な線形**(同じ混合族の中に完全な対照条件を含む)。
+          slope を下げるほど非線形性が強まる。
+    """
     linear = np.matmul(H, A.T)
-    nonlinear = nonlinear_scale * np.tanh(linear)
-    return linear + nonlinear
+    if mixing_mode == "tanh":
+        return linear + nonlinear_scale * np.tanh(linear)
+    if mixing_mode == "mlp":
+        if A2 is None:
+            raise ValueError("mixing_mode='mlp' には A2(第2層の混合行列)が必要。")
+        activated = np.where(linear > 0, linear, mlp_slope * linear)
+        return np.matmul(activated, A2.T)
+    raise ValueError("Invalid mixing_mode. Choose 'tanh' or 'mlp'.")
+
+
+def invert_observation(X, A, A2, mlp_slope=0.2):
+    """mlp 混合の逆写像(可逆性の数値確認用)。x -> A2^{-1} -> inverse-LeakyReLU -> A^{-1}。"""
+    pre = np.linalg.solve(A2, X.T).T
+    activated = np.where(pre > 0, pre, pre / mlp_slope)
+    return np.linalg.solve(A, activated.T).T
 
 
 def generate_synthetic_data(
@@ -117,6 +147,9 @@ def generate_synthetic_data(
     domain_mu: np.ndarray | None = None,
     domain_scale: np.ndarray | None = None,
     h0_scale: float = 1.0,
+    mixing_mode: str = "tanh",
+    A2: np.ndarray | None = None,
+    mlp_slope: float = 0.2,
 ):
     """domain_mu / domain_scale に (num_domains, h_dim) 行列を渡すと、
     ドメインパラメータを成分ごとに変えられる(SV条件の検証用。make_domain_params 参照)。
@@ -187,7 +220,8 @@ def generate_synthetic_data(
 
     H = np.array(H).transpose((1, 0, 2)).astype(np.float32)
     Z = np.matmul(H, U.T).astype(np.float32)
-    X = nonlinear_observation(H, A, nonlinear_scale).astype(np.float32)
+    X = nonlinear_observation(H, A, nonlinear_scale, mixing_mode=mixing_mode,
+                              A2=A2, mlp_slope=mlp_slope).astype(np.float32)
 
     return {
         "H": H, "Z": Z, "X": X,

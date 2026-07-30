@@ -56,7 +56,7 @@ def _panel(ax, mat, title, vmin=0.0, vmax=1.0, labels=None):
 def build_figure(run_dir, use_lingam=False, out_dir=None, eval_seed=12345):
     ckpt = torch.load(os.path.join(run_dir, "model.pt"), map_location="cpu", weights_only=False)
     cfg = GCLSAEConfig.from_dict(ckpt["config"])
-    B, M, A, U, domain_mu, domain_scale = rebuild_ground_truth(cfg)
+    B, M, A, U, domain_mu, domain_scale, A2 = rebuild_ground_truth(cfg)
 
     model = OvercompleteTemporalCausalGCLSAE(
         x_dim=cfg.x_dim, h_dim=cfg.h_dim, z_dim=cfg.z_dim, U=U, num_domains=cfg.num_domains,
@@ -72,7 +72,8 @@ def build_figure(run_dir, use_lingam=False, out_dir=None, eval_seed=12345):
         noise_type=cfg.noise_type, noise_scale=cfg.noise_scale, length=cfg.length,
         num_domains=cfg.num_domains, nonlinear_scale=cfg.nonlinear_scale,
         domain_mu_range=cfg.domain_mu_range,
-        domain_mu=domain_mu, domain_scale=domain_scale, h0_scale=cfg.h0_scale)
+        domain_mu=domain_mu, domain_scale=domain_scale, h0_scale=cfg.h0_scale,
+        mixing_mode=cfg.mixing_mode, A2=A2, mlp_slope=cfg.mlp_slope)
     X = torch.tensor(batch["X"][:, -2:, :], dtype=torch.float32)
     Uu = torch.tensor(batch["u"], dtype=torch.long)
     with torch.no_grad():

@@ -91,6 +91,9 @@ def main():
     # x_dim=3 のとき rvs(3) となり従来と同一(乱数消費順序・行列とも不変)。
     # x_dim > h_dim も許すため観測次元で直交群を引き、先頭 h_dim 列を使う。
     A = special_ortho_group.rvs(cfg.x_dim).astype(np.float32)[:, :cfg.h_dim]
+    # mlp 混合の第2層。**tanh モードでは乱数を消費しない**ので既存ランの再現性は不変。
+    A2 = (special_ortho_group.rvs(cfg.x_dim).astype(np.float32)
+          if cfg.mixing_mode == "mlp" else None)
     U = generate_orthonormal_U(cfg.z_dim, cfg.h_dim)
 
     # ドメインパラメータ(shared モードでは None/None → v4 と同一の乱数消費順序を保つ)
@@ -155,6 +158,7 @@ def main():
                     num_domains=cfg.num_domains, nonlinear_scale=cfg.nonlinear_scale,
                     domain_mu_range=cfg.domain_mu_range,
                     domain_mu=domain_mu, domain_scale=domain_scale, h0_scale=cfg.h0_scale,
+                    mixing_mode=cfg.mixing_mode, A2=A2, mlp_slope=cfg.mlp_slope,
                 )
                 # length>1(burn-in)では最終2時刻のみを学習に使う
                 # (u/eps は最終時刻のものが返るため、最後の2時刻とペアが揃う。
@@ -296,7 +300,7 @@ def main():
 
     torch.save(
         {"model_state_dict": model.state_dict(), "config": cfg.to_dict(),
-         "B_true": B, "M_true": M, "A_true": A, "U_true": U},
+         "B_true": B, "M_true": M, "A_true": A, "U_true": U, "A2_true": A2},
         os.path.join(out_dir, "model.pt"),
     )
 
@@ -306,7 +310,7 @@ def main():
         postprocess_metrics = run_lingam_postprocess(
             model, cfg, B, M, A, U, device, wandb_run,
             wandb_mode=args.wandb_mode, out_dir=out_dir,
-            domain_mu=domain_mu, domain_scale=domain_scale,
+            domain_mu=domain_mu, domain_scale=domain_scale, A2=A2,
         )
 
     metrics = {

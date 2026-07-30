@@ -35,7 +35,7 @@ EXPECTED_ORDER = [0, 1, 2]   # 真の因果構造は h1 -> h2 -> h3 のチェー
 def collect_true_h(cfg, num_batches=20):
     """真の h(推定を一切使わない)を集める。学習と同じ生成過程・最終2時刻。"""
     # train.py と同一の乱数消費順序で真値・ドメインパラメータを作る
-    B, M, A, U, domain_mu, domain_scale = rebuild_ground_truth(cfg)
+    B, M, A, U, domain_mu, domain_scale, A2 = rebuild_ground_truth(cfg)
 
     batches = []
     for _ in range(num_batches):
