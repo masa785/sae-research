@@ -33,12 +33,12 @@ import torch
 import wandb
 
 from gcl_sae.data import generate_synthetic_data
-from gcl_sae.metrics import compute_shd
+from gcl_sae.metrics import align_signs, compute_shd
 from utils import compute_mcc, create_matrix_figure
 
 
 def run_lingam_postprocess(model, cfg, B, M, A, U, device, wandb_run, wandb_mode="online", out_dir=None,
-                           domain_mu=None, domain_scale=None):
+                           domain_mu=None, domain_scale=None, A2=None):
     """LiNGAMによる因果順序推定と、MCC/LiNGAMベース置換補正の比較評価。
 
     domain_mu / domain_scale: 学習時と同じドメインパラメータを渡すこと
@@ -71,6 +71,7 @@ def run_lingam_postprocess(model, cfg, B, M, A, U, device, wandb_run, wandb_mode
                 num_domains=cfg.num_domains, nonlinear_scale=cfg.nonlinear_scale,
                 domain_mu_range=cfg.domain_mu_range,
                 domain_mu=domain_mu, domain_scale=domain_scale, h0_scale=cfg.h0_scale,
+                mixing_mode=cfg.mixing_mode, A2=A2, mlp_slope=cfg.mlp_slope,
             )
             X_eval = torch.tensor(eval_batch["X"][:, -2:, :], dtype=torch.float32).to(device)
             U_eval = torch.tensor(eval_batch["u"], dtype=torch.long).to(device)
@@ -139,6 +140,7 @@ def run_lingam_postprocess(model, cfg, B, M, A, U, device, wandb_run, wandb_mode
         num_domains=cfg.num_domains, nonlinear_scale=cfg.nonlinear_scale,
         domain_mu_range=cfg.domain_mu_range,
         domain_mu=domain_mu, domain_scale=domain_scale, h0_scale=cfg.h0_scale,
+        mixing_mode=cfg.mixing_mode, A2=A2, mlp_slope=cfg.mlp_slope,
     )
     X_final = torch.tensor(eval_batch_final["X"][:, -2:, :], dtype=torch.float32).to(device)
     U_final = torch.tensor(eval_batch_final["u"], dtype=torch.long).to(device)
@@ -156,6 +158,13 @@ def run_lingam_postprocess(model, cfg, B, M, A, U, device, wandb_run, wandb_mode
     M_mcc_corrected = M_est_raw[:, mcc_dict_final["col_ind"]][mcc_dict_final["col_ind"], :]
     B_err_mcc = np.abs(np.abs(B_mcc_corrected) - B).sum()
     M_err_mcc = np.abs(np.abs(M_mcc_corrected) - M).sum()
+
+    # 符号整合版(2026-07-31 追加): 上の B_err_mcc / M_err_mcc は成分ごとに |推定値| を取るため
+    # 同定の等価類より緩く、どんな符号パターンでも通してしまう。許されるのは
+    # 「i 番目を反転したら M の第 i 行と第 i 列がまとめて反転する」連動した変化だけなので、
+    # 符号ベクトルを全探索して等価類の範囲でだけ合わせた誤差も併記する(こちらが厳密)。
+    signed_mcc = align_signs(B_mcc_corrected, M_mcc_corrected, B, M)
+    signed_lingam = align_signs(B_lingam_corrected, M_lingam_corrected, B, M)
 
     # SHD(構造の一致): 連続指標の B_err/M_err と対にして報告する
     shd_mcc = compute_shd(np.abs(B_mcc_corrected), np.abs(M_mcc_corrected), B, M,
@@ -245,4 +254,8 @@ def run_lingam_postprocess(model, cfg, B, M, A, U, device, wandb_run, wandb_mode
         "shd_mcc": shd_mcc,
         "shd_lingam": shd_lingam,
         "M_err_lingam_direct": M_err_lingam_direct,
+        # 符号整合版(同定の等価類の範囲だけで合わせた厳密な誤差)
+        "signed_mcc": {k: v for k, v in signed_mcc.items() if k != "B_aligned" and k != "M_aligned"},
+        "signed_lingam": {k: v for k, v in signed_lingam.items()
+                          if k != "B_aligned" and k != "M_aligned"},
     }

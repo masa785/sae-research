@@ -52,6 +52,48 @@ def shd_lagged(B_est, B_true, threshold=0.1):
     return {"shd": missing + extra, "missing": missing, "extra": extra}
 
 
+def align_signs(B_est, M_est, B_true, M_true):
+    """符号不定性を「同定の等価類の範囲で」解消する。
+
+    同定可能性が言うのは ĥ = D P h(D は対角、符号を含む)までなので、置換を直したあとも
+    符号の自由度が残る。ĥ_i = d_i h_i とすると推定方程式
+    ĥ_t = M̂ ĥ_t + B̂ ĥ_{t-1} は真値座標で M[i,j] = (d_j/d_i)·M̂[i,j] となり、
+    符号だけを見れば **s_i s_j 倍**(s = sign(d))。つまり許されるのは
+    「i 番目を反転したら M の第 i 行と第 i 列がまとめて反転する」という**連動した変化**だけ。
+
+    ところが従来の評価は `|推定値|` と真値を成分ごとに比較しており、この連動を無視して
+    **どんな符号パターンでも通してしまう**(等価類より緩い)。本関数は符号ベクトル
+    s ∈ {±1}^m を全探索し(m=3 で 8 通り、m=8 でも 256 通り)、diag(s)·M̂·diag(s) が
+    真値に最も近い s を選んで**符号付きで**比較できるようにする。
+
+    Returns:
+        dict(signs, B_aligned, M_aligned, B_err, M_err, sum_err)
+    """
+    B_est = np.asarray(B_est, dtype=np.float64)
+    M_est = np.asarray(M_est, dtype=np.float64)
+    B_true = np.asarray(B_true, dtype=np.float64)
+    M_true = np.asarray(M_true, dtype=np.float64)
+    h_dim = M_true.shape[0]
+
+    best = None
+    for bits in range(2 ** h_dim):
+        s = np.array([1.0 if (bits >> i) & 1 == 0 else -1.0 for i in range(h_dim)])
+        S = np.outer(s, s)              # (i,j) -> s_i s_j
+        B_c, M_c = B_est * S, M_est * S
+        err = np.abs(B_c - B_true).sum() + np.abs(M_c - M_true).sum()
+        if best is None or err < best[0]:
+            best = (err, s, B_c, M_c)
+
+    err, s, B_c, M_c = best
+    return {
+        "signs": [int(x) for x in s],
+        "B_aligned": B_c, "M_aligned": M_c,
+        "B_err": float(np.abs(B_c - B_true).sum()),
+        "M_err": float(np.abs(M_c - M_true).sum()),
+        "sum_err": float(err),
+    }
+
+
 def compute_shd(B_est, M_est, B_true, M_true, threshold=0.1):
     """B と M の SHD をまとめて返す(合計 shd_total つき)。"""
     b = shd_lagged(B_est, B_true, threshold)
