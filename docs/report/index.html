@@ -24,7 +24,7 @@
 <main class="wrap">
 
 <div class="page-head">
-  <div class="eyebrow">2026-07-31 時点</div>
+  <div class="eyebrow">2026-08-01 時点</div>
   <h1>非線形 GCL-SAE の同定可能性 — 研究の現在地</h1>
   <p class="lede">
     SAE による LLM 内部表現の分解と因果表現学習を統合し、非線形エンコーダの下でも
@@ -67,7 +67,7 @@
 </section>
 
 <section>
-  <h2 id="phaseb">Phase B の進行状況(2026-07-31)</h2>
+  <h2 id="phaseb">Phase B の進行状況(2026-08-01)</h2>
   <div class="grid cols-4">
     <div class="card stat ok">
       <span class="label">構造を完全復元した seed(SHD = 0)</span>
@@ -80,9 +80,9 @@
       <span class="note">事後 LiNGAM の適用先を修正(修正前は 0/6)</span>
     </div>
     <div class="card stat ok">
-      <span class="label">非線形混合下の MCC(先行手法 → 本手法)</span>
-      <span class="value">0.82 → 0.97</span>
-      <span class="note">MCC ≥ 0.9 が <strong>2/10 対 10/10</strong>(1−R² = 26%)。10 seeds</span>
+      <span class="label">同定できる非線形度の上限(1−R²)</span>
+      <span class="value">10.5% → 42.7%</span>
+      <span class="note">先行手法 → 本手法。<strong>約 4 倍</strong>(MCC ≥ 0.9 を 9/10 以上)。10 seeds</span>
     </div>
     <div class="card stat">
       <span class="label">ablation の進捗</span>
@@ -130,12 +130,13 @@
     著者自身が future work に指名)に答えるには<strong>座標をまたいだ相互作用</strong>が要る、という診断に基づき
     <strong>可逆 MLP 混合</strong> <code>x = A2·LeakyReLU(A h; slope)</code> を実装した
     (slope=1.0 で厳密な線形 = 同じ族の中の対照条件、可逆性は往復誤差 1e-6 台で確認)。<br>
-    10 seeds の結果、線形観測を前提とした先行手法は <strong>MCC 0.9943 → 0.8179 と崩壊</strong>
-    (slope=0.3 で MCC ≥ 0.9 が <strong>2/10</strong>)、本手法は全水準で <strong>10/10</strong> を維持。
+    6 水準 × 10 seeds の結果、<strong>動作範囲(MCC ≥ 0.9 を 9/10 以上で保てる上限)は
+    先行手法が 1−R² ≈ 10.5%、本手法が ≈ 42.7% と約 4 倍</strong>。分離が最大なのは 28.07%
+    (本手法 10/10 対 先行手法 2/10)。本手法の限界も 62.39% で確定(1/10)。
     <strong>「非線形観測下で線形手法が壊れる」がついに成立した</strong>
     (<a href="results.html#mlpmix">数値結果 §10</a>)。<br>
     3 度否定されていた理由も判明: tanh 摂動は 1−R² が 6.4% までしか届かず、分離が始まる水準
-    (10〜26%)に到達していなかった。効いていたのは混合の「強度」ではなく<strong>「質」(座標をまたぐか)</strong>。
+    (10〜28%)に到達していなかった。効いていたのは混合の「強度」ではなく<strong>「質」(座標をまたぐか)</strong>。
   </div>
 
   <div class="callout warn">
@@ -386,7 +387,7 @@
 
 <footer class="foot">
   数値はすべて実測値。一次資料は <code>docs/RESEARCH_LOG.md</code> と <code>results/synthetic/</code>。
-  本ページは 2026-07-31 までの内容を反映。
+  本ページは 2026-08-01 までの内容を反映。
 </footer>
 
 </main>

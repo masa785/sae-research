@@ -712,7 +712,7 @@
 </section>
 
 <section>
-<h2 id="mlpmix">10. 可逆 MLP 混合 — L1 への回答(2026-07-31、10 seeds × 50k)</h2>
+<h2 id="mlpmix">10. 可逆 MLP 混合 — L1 への回答(6 水準 × 10 seeds × 50k)</h2>
 <div class="callout key">
   <span class="label">なぜ MLP 混合か</span>
   先行研究の Limitation <strong>L1</strong>(「線形近似では LLM 活性化の非線形相互作用を捉えきれない」、
@@ -727,39 +727,62 @@
 </div>
 <div class="table-wrap">
 <table>
-  <thead><tr><th class="num">slope</th><th class="num">1−R²</th><th class="num">Song MCC</th><th class="num">Song sum</th><th class="num">Song SHD 中央値</th><th class="num">本手法 MCC</th><th class="num">本手法 sum</th><th class="num">本手法 SHD 中央値</th></tr></thead>
+  <thead><tr><th class="num">slope</th><th class="num">1−R²</th><th class="num">Song MCC</th><th class="num">Song の MCC≥0.9</th><th class="num">本手法 MCC</th><th class="num">本手法の MCC≥0.9</th><th class="num">本手法 sum</th><th class="num">本手法 SHD</th></tr></thead>
   <tbody>
     <tr><td class="num">1.0<br><span class="small muted">厳密に線形</span></td><td class="num">0.00%</td>
-        <td class="num">0.9943 ± 0.0031</td><td class="num">0.986</td><td class="num">4.0</td>
-        <td class="num">0.9914 ± 0.0104</td><td class="num">0.875</td><td class="num">2.0</td></tr>
-    <tr><td class="num">0.7</td><td class="num">3.07%</td>
-        <td class="num">0.9824 ± 0.0028</td><td class="num">1.083</td><td class="num">3.5</td>
-        <td class="num">0.9865 ± 0.0271</td><td class="num"><strong>0.599</strong></td><td class="num"><strong>0.0</strong></td></tr>
-    <tr><td class="num">0.5</td><td class="num">10.65%</td>
-        <td class="num">0.9387 ± 0.0293</td><td class="num">1.338</td><td class="num">4.0</td>
-        <td class="num">0.9885 ± 0.0123</td><td class="num"><strong>0.536</strong></td><td class="num">0.5</td></tr>
-    <tr><td class="num">0.3</td><td class="num">26.16%</td>
-        <td class="num"><strong>0.8179 ± 0.0753</strong></td><td class="num">1.989</td><td class="num">4.5</td>
-        <td class="num"><strong>0.9686 ± 0.0255</strong></td><td class="num"><strong>0.646</strong></td><td class="num"><strong>0.0</strong></td></tr>
+        <td class="num">0.9943 ± 0.0031</td><td class="num">10/10</td>
+        <td class="num">0.9914 ± 0.0104</td><td class="num">10/10</td><td class="num">0.875</td><td class="num">2.0</td></tr>
+    <tr><td class="num">0.7</td><td class="num">2.83%</td>
+        <td class="num">0.9824 ± 0.0028</td><td class="num">10/10</td>
+        <td class="num">0.9865 ± 0.0271</td><td class="num">10/10</td><td class="num"><strong>0.599</strong></td><td class="num"><strong>0.0</strong></td></tr>
+    <tr><td class="num">0.5</td><td class="num">10.54%</td>
+        <td class="num">0.9387 ± 0.0293</td><td class="num">9/10</td>
+        <td class="num">0.9885 ± 0.0123</td><td class="num">10/10</td><td class="num"><strong>0.536</strong></td><td class="num">0.5</td></tr>
+    <tr><td class="num">0.3</td><td class="num">28.07%</td>
+        <td class="num">0.8179 ± 0.0753</td><td class="num"><strong>2/10</strong></td>
+        <td class="num">0.9686 ± 0.0255</td><td class="num"><strong>10/10</strong></td><td class="num">0.646</td><td class="num"><strong>0.0</strong></td></tr>
+    <tr><td class="num">0.2</td><td class="num">42.68%</td>
+        <td class="num">0.7375 ± 0.0986</td><td class="num"><strong>0/10</strong></td>
+        <td class="num">0.9542 ± 0.0437</td><td class="num"><strong>9/10</strong></td><td class="num">0.771</td><td class="num">1.0</td></tr>
+    <tr><td class="num">0.1</td><td class="num">62.39%</td>
+        <td class="num">0.6566 ± 0.1139</td><td class="num">0/10</td>
+        <td class="num"><strong>0.7392 ± 0.1544</strong></td><td class="num"><strong>1/10</strong></td><td class="num">1.544</td><td class="num">3.0</td></tr>
   </tbody>
-  <caption><strong>MCC ≥ 0.9 を満たす seed 数</strong>: Song は 10/10 → 10/10 → 9/10 → <strong>2/10</strong>、
-    本手法は全水準で <strong>10/10</strong>。<code>paper_min_delta.yaml</code> との差分は
-    <code>mixing_mode</code> / <code>mlp_slope</code> の 2 点のみ。</caption>
+  <caption><strong>動作範囲(MCC ≥ 0.9 を 9/10 以上で保てる上限)は Song が 1−R² ≈ 10.5%、本手法が ≈ 42.7%
+    ── 約 4 倍</strong>。<code>paper_min_delta.yaml</code> との差分は <code>mixing_mode</code> /
+    <code>mlp_slope</code> の 2 点のみ。<br>
+    <strong>【2026-08-01 訂正】</strong>当初 1−R² を 3.07/10.65/26.16/38.18/53.76% と記載していたが、
+    測定に仮の潜在変数(<code>randn</code>)を使っていた誤り。実際のデータ生成過程の真の h で測り直した値が上表
+    (強い非線形側ほどズレ、slope=0.1 では 54% → 62%)。tanh 族の値は当初から真の h で測っており正しい。</caption>
 </table>
 </div>
+<figure style="margin:1.2rem 0;">
+  <img src="../../results/figures/fig_nonlinearity.png" alt="非線形度に対する両手法の MCC と、MCC ≥ 0.9 を満たした seed 数"
+       style="width:100%;max-width:100%;height:auto;">
+  <figcaption class="small muted" style="margin-top:.4rem;">
+    主図(<code>make_nonlinearity_figure.py</code> で生成、<code>results/figures/fig_nonlinearity.{png,pdf}</code>)。
+    (a) 1−R² を横軸に両手法の MCC(±1 s.d. の帯)と MCC=0.9 の基準線。(b) MCC ≥ 0.9 を満たした seed 数。
+  </figcaption>
+</figure>
 <div class="callout key">
   <span class="label">L1 に直接答えられた</span>
   座標をまたいだ非線形混合の下で、線形観測を前提とした手法は
-  <strong>MCC 0.9943 → 0.8179 と単調に崩壊</strong>し、slope=0.3 では 10 seeds 中 8 つが MCC 0.9 を下回る
-  (構造誤差も 0.986 → 1.989 と倍増)。一方本手法は全水準で MCC 10/10、SHD 中央値 0.0〜2.0 を維持する。<br>
+  <strong>MCC 0.9943 → 0.6566 と単調に崩壊</strong>する。
+  <strong>動作範囲は 1−R² で 10.5% → 42.7% と約 4 倍に広がり</strong>、
+  分離が最大なのは 28.07%(本手法 10/10 対 Song 2/10)。
+  <strong>本手法の限界も確定した</strong>: 62.39% で MCC 0.7392 / 1 in 10 まで崩壊する
+  ── 「線形説明不能分が分散の 4 割程度までは同定できるが、6 割を超えると崩れる」と limitation に数値で書ける
+  (両手法とも崩れるので手法固有ではなく問題の難しさの限界に近い)。<br>
   <strong>なぜ 3 度も否定されたかも説明がついた</strong>: tanh 摂動は 1−R² が 6.4% までしか届かず、
-  <strong>分離が始まる水準(10%〜26%)に到達していなかった</strong>。
+  <strong>分離が始まる水準(10%〜28%)に到達していなかった</strong>。
   効いていたのは混合の「強度」ではなく<strong>「質」(座標をまたぐか)</strong>だった。<br>
   なお<strong>差がついたのは構造復元ではなく表現の同定(MCC)</strong>。当初の想定と違うが、主張としては強い。
 </div>
 <div class="callout warn">
-  <span class="label">要説明: 本手法の構造誤差が非線形性で改善している</span>
-  0.875 → 0.599 → 0.536 と、非線形性を上げるほど良くなる。機序の候補は
+  <span class="label">要説明: 本手法の構造誤差は U 字を描く(単調ではない)</span>
+  0.875 → 0.599 → <strong>0.536</strong>(1−R² 10.5% が底)→ 0.646 → 0.771 → 1.544。
+  「非線形性が同定を助ける」という単純な話ではなく最適点がある。ただし線形端の標準偏差が ± 0.534 と大きく、
+  改善部分は<strong>ノイズの可能性が残る</strong>ので、現状は「1−R² 42.7% まで頑健」に留めるのが安全。機序の候補は
   「線形混合(A2·A も直交行列)では座標が独立に近く縮約不定性が残りやすいのに対し、
   非線形混合は座標を絡ませるため逆写像がより一意に定まる」。
   非線形 ICA で「非線形性が同定を助ける」ことは知られているので矛盾はしないが、
