@@ -1,0 +1,49 @@
+# スケール × 非線形性の交互作用: h_dim=8 × 可逆 MLP 混合、1-R^2 = 0.000%(slope=1.0、厳密な線形の対照)。
+#
+# 目的: h_dim=3 で得た「動作範囲 1-R^2 10.5% -> 42.7%(約4倍)」が次元を上げても保たれるかを見る。
+# pmd_h8.yaml との差分は mixing_mode / mlp_slope の 2 点のみ。
+#
+# slope=1.0 は LeakyReLU が恒等写像になり x = A2 A h の**厳密な線形**。
+# 同じ混合族の中の対照条件なので、動かした変数は非線形性の 1 点だけになる。
+#
+# **同じ slope でも h_dim が違うと非線形度が変わる**(slope=0.3 は h_dim=3 で 28.07% だが
+# h_dim=8 では 20.93%)。1-R^2 は真の h の分布で測るので h_dim ごとに測り直す必要がある。
+# そこで slope を揃えるのではなく **1-R^2 を h_dim=3 の水準に揃える**よう slope を逆算した
+# (二分法、20000 サンプル、seed 44 の生成器)。これで次元間の比較が同じ非線形度で並ぶ。
+#
+# num_domains=12 は SV 条件の必要数 h_dim+1=9 を満たす(h_dim=3 側は 8)。
+# 条件間でドメイン数が違うのは交絡だが、各条件で理論が要求する最小数を上回る設定という
+# 位置づけなので、報告時に明記する。
+
+x_dim: 8
+h_dim: 8
+z_dim: 32
+topk: 8
+
+mixing_mode: mlp
+mlp_slope: 1.0
+nonlinear_scale: 0.0   # mlp モードでは未使用(明示のため 0)
+
+length: 5
+domain_param_mode: scaleonly
+true_matrix_variant: a8_fixed
+domain_mu_range: 0.0
+domain_scale_low: 0.6
+domain_scale_high: 1.4
+h0_scale: 1.0
+num_domains: 12
+
+gcl_score_form: k1
+
+warmup_start:
+  gcl: 0
+warmup_end:
+  gcl: 0
+
+target_coeffs:
+  anchor_M: 0.0
+  anchor_B: 0.0
+  M_sparsity: 1.0e-3
+  B_sparsity: 1.0e-3
+
+fix_version: pmd_h8_nl00
