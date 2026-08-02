@@ -1,0 +1,30 @@
+# 負例修正の機序: 誤ラベル率 = 0.50。paper_min_delta.yaml との差分は gcl_mislabel_rate の 1 点のみ。
+#
+# 負例修正(同ドメイン除外)が効くことは 10 seeds で確認済みだが、機序が未確定なため
+# 「外したら良くなった」としか書けなかった。誤ラベル率を明示的なノブにして
+# **性能が誤ラベル率に対して単調に悪化するか**を見れば、設計として説明できる。
+#
+# num_domains=8 なので 0.125 が素の randperm(gcl_neg_resample=False)に相当する。
+# 0.0(= paper_min_delta 本体)を対照として、0.03 / 0.06 / 0.125 / 0.25 / 0.50 を振る。
+gcl_mislabel_rate: 0.50
+fix_version: pmd_mis050
+
+total_steps: 50000
+length: 5
+domain_param_mode: scaleonly
+true_matrix_variant: a8_fixed
+domain_mu_range: 0.0
+domain_scale_low: 0.6
+domain_scale_high: 1.4
+h0_scale: 1.0
+num_domains: 8
+gcl_score_form: k1
+warmup_start:
+  gcl: 0
+warmup_end:
+  gcl: 0
+target_coeffs:
+  anchor_M: 0.0
+  anchor_B: 0.0
+  M_sparsity: 0.001
+  B_sparsity: 0.001

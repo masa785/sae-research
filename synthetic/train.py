@@ -133,6 +133,7 @@ def main():
         x_dim=cfg.x_dim, h_dim=cfg.h_dim, z_dim=cfg.z_dim, U=U, num_domains=cfg.num_domains,
         hidden_dim=cfg.hidden_dim, topk=cfg.topk, M_mask=cfg.M_mask, M_scale=cfg.M_scale,
         gcl_score_form=cfg.gcl_score_form, gcl_neg_resample=cfg.gcl_neg_resample,
+        gcl_mislabel_rate=cfg.gcl_mislabel_rate,
     ).to(device)
 
     if cfg.init_BM_from_true:

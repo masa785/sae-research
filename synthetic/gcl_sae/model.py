@@ -28,6 +28,7 @@ class OvercompleteTemporalCausalGCLSAE(nn.Module):
         M_scale=2.0,          # [v2修正1補足] NOTEARS安定化のためのMの値域制限
         gcl_score_form="v4",  # "v4"(旧形) / "k1"(理論改訂 2026-07-19 の必須形)
         gcl_neg_resample=True,  # False で v3 以前の素の randperm 負例に戻す(ablation 用)
+        gcl_mislabel_rate=0.0,  # 負例に同ドメインを混ぜる割合。1/num_domains が素の randperm 相当
     ):
         super().__init__()
         self.x_dim = x_dim
@@ -38,6 +39,7 @@ class OvercompleteTemporalCausalGCLSAE(nn.Module):
         self.M_scale = M_scale
         self.gcl_score_form = gcl_score_form
         self.gcl_neg_resample = gcl_neg_resample
+        self.gcl_mislabel_rate = gcl_mislabel_rate
 
         self.register_buffer("U", torch.tensor(U, dtype=torch.float32))
 
@@ -178,6 +180,15 @@ class OvercompleteTemporalCausalGCLSAE(nn.Module):
             update_mask = still_same & (candidate != u)
             u_neg[update_mask] = candidate[update_mask]
             still_same = (u_neg == u)
+
+        # 誤ラベル率を明示的なノブにする。除外済みの u_neg に対し、指定した割合だけ
+        # 元のドメイン u に戻す = 「負例なのに実は同ドメイン」を意図的に混ぜる。
+        # rate=1/num_domains が素の randperm(gcl_neg_resample=False)に対応し、
+        # rate=0 は完全除外。負例修正の効果が誤ラベル率に対して単調かを見るためのもの。
+        # **rate=0 のときは乱数を消費しない**(既存ランの再現性を壊さないため)。
+        if self.gcl_mislabel_rate > 0:
+            flip = torch.rand(batch_size, device=u.device) < self.gcl_mislabel_rate
+            u_neg = torch.where(flip, u, u_neg)
 
         neg_score = self.gcl_score(eps, u_neg)
         pos_loss = F.binary_cross_entropy_with_logits(pos_score, torch.ones_like(pos_score))

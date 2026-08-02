@@ -44,6 +44,7 @@
     <li><a href="#d0728">2026-07-28: スケール実験と、比較実験の交絡の発覚</a></li>
     <li><a href="#d0729">2026-07-29: 比較対象の取り違えが判明 — 先行研究の公式実装との直接比較</a></li>
     <li><a href="#d0731">2026-07-31: 可逆 MLP 混合で L1 への回答が取れた</a></li>
+    <li><a href="#d0802">2026-08-02: L1 への回答が完成し、A8 の必要性も実証</a></li>
   </ol>
 </div>
 
@@ -799,6 +800,109 @@ Phase A の最後の関門「エンコーダ込みでの GCL 必要性の実証�
   </div>
 </div>
 </section>
+
+<section>
+<h2 id="d0802">2026-08-02: L1 への回答が完成し、A8 の必要性も実証</h2>
+
+<div class="timeline">
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-08-02 ①</div>
+    <div class="tl-title">計算量スケーリング — 非線形化の代償を払っていないことを実測</div>
+    <p class="small">
+      L1 の原文は「bounded nonlinearity を<strong>計算可能性を保ったまま</strong>導入する」であり、
+      <strong>計算量の維持が条件に含まれている</strong>と気づいた。Song が線形化を選んだ理由そのものが
+      「既存の非線形 CRL は Jacobian 計算がボトルネックで高次元に載らない」なので、
+      非線形にしたと言うだけでは「結局スケールしないのでは」に答えられない。<br>
+      次元 d ∈ {4…256} で 1 ステップの時間とメモリを実測(<code>measure_cost.py</code>、条件ごとに子プロセス、
+      他ジョブを止めた状態)。結果、<strong>Song との時間差は d=256 で 2.27 倍、しかも次元とともに縮む</strong>
+      (d=4 では 11 倍)。一方 <strong>Jacobian の計算だけで本手法の学習ステップ全体の 15.6 倍のメモリ</strong>
+      (2588 MB 対 166 MB)を要し、増え方も d² に近い。
+      <strong>Song が線形化で得た利点を、非線形化しながら保っている</strong>と言える。
+      これで L1 への回答が完成した。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-08-02 ②</div>
+    <div class="tl-title">A8 の必要性を実証 — 以前の「主張しない」は実験設計の誤りだった</div>
+    <p class="small">
+      2026-07-27 に「2×2 で A8 の主効果も交互作用も無いので実証的必要性は主張しない」と結論していたが、
+      <strong>この実験設計自体が間違っていた</strong>。同定可能性は損失の大域最適解の話であって
+      SGD の着地点とは別問題で、A8 が破れていても初期化のバイアスで真の解に落ちうる。<br>
+      設計を変え、<strong>競合解を全列挙して目的関数の値を直接比べた</strong>(<code>test_a8_competitor.py</code>)。
+      部分縮約 W = (I−M_sub)⁻¹ は潜在変数の座標変換に対応し、eps' = D·eps は成分ごとのスケール変更なので
+      <strong>独立性もドメイン変調も保たれる</strong> ── つまり GCL 項と KL 項は競合を排除できず、
+      効くのはスパース性と非巡回性だけ。<br>
+      結果、原論文の真値では <strong>L0 も L1 も巡回性も真値と区別がつかない競合が存在</strong>
+      (L1 差 −5.96e−08、観測分布の再現誤差 1.78e−15、eps' の非対角相関 0.0102)。
+      <strong>目的関数のどの項もこれを排除できない = (M,B) の分解は原理的に非同定</strong>。
+      一方 a8_fixed では m=3/5/8 の全 145 競合が厳密に排除される。<br>
+      副産物として、<strong>A8 は理論上 ‖·‖₀ だが実装の罰則は L1</strong> という見落としていた穴も確認でき、
+      少なくともこの競合クラスでは L1 が L0 の代理として機能していた。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-08-02 ③</div>
+    <div class="tl-title">スケール × 非線形性 — 主張を弱める必要があると分かった</div>
+    <p class="small">
+      「動作範囲 4 倍」が h_dim=3 のみの結果だったので h_dim=8 で追試(3 水準 × 両手法 × 10 seeds = 60 runs)。
+      前提として <code>num_domains=12</code> は SV 条件の必要数 9 を満たしており、
+      <strong>h_dim=8 の弱さは設定ミスではなく本物</strong>と確認。<br>
+      <strong>同じ slope でも h_dim が違えば非線形度が変わる</strong>(slope=0.3 は m=3 で 28.07%、m=8 で 20.93%)
+      ため、1−R² を m=3 の水準に揃えるよう slope を二分法で逆算してから回した。<br>
+      結果は<strong>非対称</strong>だった。強い非線形(28%)では差が拡大(平均 MCC <strong>0.88 対 0.63</strong>、
+      seed 数 6/10 対 <strong>0/10</strong>)一方、<strong>線形条件では h_dim=8 で Song が上回る</strong>
+      (0.9896 / 10-of-10 対 0.9258 / 6-of-10)。また MCC ≥ 0.9 を 9/10 以上という基準では
+      <strong>両手法とも上限が 10.5% 付近で並ぶ</strong>ため、
+      論文では「次元によらず 4 倍」ではなく<strong>「h_dim=3 で 4 倍、高次元では seed 依存性が動作範囲を律速する」</strong>と書く。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-08-02 ④</div>
+    <div class="tl-title">U 字が確定 — 適度な非線形性は同定を助ける</div>
+    <p class="small">
+      構造誤差が非線形度に対して U 字を描くことは h_dim=3 で見えていたが、線形端の標準偏差が
+      ±0.534 と大きく<strong>ノイズと区別できなかった</strong>ため保留していた。
+      h_dim=8 では同じ U 字が <strong>MCC 0.9258 → 0.9700、成功 6/10 → 9/10、SHD 14.5 → 6.0</strong> と
+      全指標が揃って改善する形で再現し、<strong>実在の現象と確定</strong>。
+      機序は未確認だが、線形混合では座標の回転自由度が残りやすく非線形性がそれを潰す、という解釈が自然
+      (非線形 ICA で知られる現象と整合)。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-08-02 ⑤</div>
+    <div class="tl-title">seed 選別は不可 — 空振り。seed 依存性は limitation として残る</div>
+    <p class="small">
+      「失敗 run の学習損失が高いなら真値なしで選別でき、失敗モードが実質的に消える」という筋で
+      既存の 48 条件 / 310 ラン を解析した(追加学習ゼロ)。
+      損失・再構成損失・GCL 損失・残差の独立性の 4 つを候補にしたが、
+      <strong>20% の run を捨てて成功率が 84.3% → 85.7% にしかならない</strong>。
+      相関の向きは 4 つとも正しいが弱すぎる(vs MCC で −0.07〜−0.37)。<br>
+      失敗 seed は「損失が明らかに高い悪い解」ではなく、
+      <strong>損失がほぼ同じで表現だけがずれた解</strong>に落ちているということになる。
+      ②で見た「L1 差が 1e-8 のオーダーで同点」という構図と地続きの現象と考えられる。
+      <strong>seed 依存性を潰す手段は誤ラベル率の機序解明だけ</strong>になったので、そちらの優先度が上がった。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-08-02 ⑥</div>
+    <div class="tl-title">構造復元でも全水準で優位 — ただしハイパラの交絡に気づいた</div>
+    <p class="small">
+      主図に SHD パネルを足す過程で、ベースラインの構造指標も同じ置換合わせで出せることに気づき比較した。
+      <strong>h_dim=3 の全 6 水準で本手法の SHD 中央値が小さい</strong>(線形条件でも 2.0 対 4.0)。<br>
+      ただし<strong>本手法の B_sparsity は 1e-3、Song は公式既定の 1e-8 で桁が 5 つ違う</strong>。
+      スパース性が構造復元に決定的なことは自分たちで確かめているので、
+      <strong>この差はハイパラ由来かもしれない</strong>。Song 側を 1e-3 に揃えた公平性チェックを実行中。
+      MCC の主張は公式既定をそのまま使う標準的な作法なので影響しない。
+    </p>
+  </div>
+</div>
+</section>
+
 
 <footer class="foot">
   一次資料: <code>docs/RESEARCH_LOG.md</code>(確定版ログ)/ <code>docs/logs/</code>(セッションログ)。

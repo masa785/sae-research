@@ -1,0 +1,27 @@
+# 負例修正の機序: 誤ラベル率 = 0.0(完全除外 = 現行プロトコル)。対照条件。
+#
+# gcl_mislabel_rate=0.0 では乱数を消費しないので、これは paper_min_delta.yaml と
+# ビット単位で同じ挙動になるはず。誤ラベル率スイープの対照であると同時に、
+# ノブ追加が既存ランを壊していないことの回帰テストも兼ねる。
+gcl_mislabel_rate: 0.0
+fix_version: pmd_mis000
+
+total_steps: 50000
+length: 5
+domain_param_mode: scaleonly
+true_matrix_variant: a8_fixed
+domain_mu_range: 0.0
+domain_scale_low: 0.6
+domain_scale_high: 1.4
+h0_scale: 1.0
+num_domains: 8
+gcl_score_form: k1
+warmup_start:
+  gcl: 0
+warmup_end:
+  gcl: 0
+target_coeffs:
+  anchor_M: 0.0
+  anchor_B: 0.0
+  M_sparsity: 0.001
+  B_sparsity: 0.001

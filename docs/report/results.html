@@ -46,6 +46,9 @@
     <li><a href="#ladder">原論文設定からの梯子(2026-07-28)</a></li>
     <li><a href="#songcmp">先行研究の公式実装との直接比較(2026-07-29)</a></li>
     <li><a href="#mlpmix">可逆 MLP 混合 — L1 への回答(2026-07-31)</a></li>
+    <li><a href="#structcmp">構造復元の直接比較(同じ置換合わせで揃えた)</a></li>
+    <li><a href="#h8nl">スケール × 非線形性の交互作用(h_dim=8)</a></li>
+    <li><a href="#cost">計算量スケーリング(L1 の計算可能性への回答)</a></li>
     <li><a href="#burnin">burn-in の切り分け(2×2 の根拠の訂正)</a></li>
     <li><a href="#mixing">混合と損失の直接比較</a></li>
     <li><a href="#sweeps">否定に終わったスイープ</a></li>
@@ -691,7 +694,7 @@
   </tbody>
   <caption><strong>【2026-07-31 訂正】</strong>我々の手法の MCC 0.8650 を当初「補助変数が無いと表現すら
     同定できない」と解釈したが誤り。MCC を落としていたのは <code>length=1</code>(h₀ の分散不足)で、
-    補助変数が効くのは構造復元(<a href="#burnin">§10</a>)。
+    補助変数が効くのは構造復元(<a href="#burnin">§14</a>)。
     一方 Song の手法は<strong>どちらのデータでも動く</strong>(MCC 0.991–0.995)。差がつくのは構造復元だけで、
     Song はどちらでも SHD 中央値 2.0 で頭打ち、我々は自分の設定でのみ 0.0 に到達する。</caption>
 </table>
@@ -782,16 +785,151 @@
   <span class="label">要説明: 本手法の構造誤差は U 字を描く(単調ではない)</span>
   0.875 → 0.599 → <strong>0.536</strong>(1−R² 10.5% が底)→ 0.646 → 0.771 → 1.544。
   「非線形性が同定を助ける」という単純な話ではなく最適点がある。ただし線形端の標準偏差が ± 0.534 と大きく、
-  改善部分は<strong>ノイズの可能性が残る</strong>ので、現状は「1−R² 42.7% まで頑健」に留めるのが安全。機序の候補は
+  h_dim=3 では線形端の標準偏差が ±0.534 と大きく改善をノイズと区別できなかったが、
+  <strong>h_dim=8 では同じ U 字がノイズでは説明できない大きさで再現した</strong>
+  (<a href="#h8nl">§12</a>: MCC 0.9258 → 0.9700、成功 6/10 → 9/10、SHD 14.5 → 6.0)。
+  <strong>適度な非線形性が同定を助けるのは実在の現象</strong>と考えてよい。機序の候補は
   「線形混合(A2·A も直交行列)では座標が独立に近く縮約不定性が残りやすいのに対し、
   非線形混合は座標を絡ませるため逆写像がより一意に定まる」。
-  非線形 ICA で「非線形性が同定を助ける」ことは知られているので矛盾はしないが、
-  <strong>論文に書くなら裏取りが要る</strong>(未検証)。
+  非線形 ICA で「非線形性が同定を助ける」ことは知られているので矛盾はしないが、機序自体は未検証。
 </div>
 </section>
 
 <section>
-<h2 id="burnin">11. burn-in の切り分け — 2×2 の根拠の訂正(10 seeds × 50k)</h2>
+<h2 id="structcmp">11. 構造復元の直接比較 — 同じ置換合わせで揃えた(h_dim=3、6 水準 × 10 seeds)</h2>
+<p class="small muted">
+  §10 の表には本手法の構造しか載せていなかったが、ベースラインも同じ指標で出せる。
+  <strong>両手法とも真値による置換合わせを使った指標で揃える</strong>
+  (<code>baselines.align_and_score</code> の col_ind は真の h との MCC マッチング。本手法は MCC ベース補正、
+  Song は aligned がそれにあたる)。片方だけオラクル補正になると比較が成立しないため。
+</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th class="num">1−R²</th><th class="num">本手法 B+M 誤差</th><th class="num">本手法 SHD 中央値</th><th class="num">Song B+M 誤差</th><th class="num">Song SHD 中央値</th></tr></thead>
+  <tbody>
+    <tr><td class="num">0.00%</td><td class="num"><strong>0.875 ± 0.534</strong></td><td class="num"><strong>2.0</strong></td><td class="num">1.072 ± 0.523</td><td class="num">4.0</td></tr>
+    <tr><td class="num">2.83%</td><td class="num"><strong>0.599 ± 0.382</strong></td><td class="num"><strong>0.0</strong></td><td class="num">1.141 ± 0.390</td><td class="num">3.0</td></tr>
+    <tr><td class="num">10.54%</td><td class="num"><strong>0.536 ± 0.246</strong></td><td class="num"><strong>0.5</strong></td><td class="num">1.335 ± 0.282</td><td class="num">2.5</td></tr>
+    <tr><td class="num">28.07%</td><td class="num"><strong>0.646 ± 0.232</strong></td><td class="num"><strong>0.0</strong></td><td class="num">2.082 ± 0.660</td><td class="num">4.5</td></tr>
+    <tr><td class="num">42.68%</td><td class="num"><strong>0.771 ± 0.350</strong></td><td class="num"><strong>1.0</strong></td><td class="num">1.900 ± 0.280</td><td class="num">4.0</td></tr>
+    <tr><td class="num">62.39%</td><td class="num"><strong>1.544 ± 0.639</strong></td><td class="num"><strong>3.0</strong></td><td class="num">1.933 ± 0.343</td><td class="num">3.5</td></tr>
+  </tbody>
+</table>
+</div>
+<div class="callout key">
+  <span class="label">全 6 水準で構造復元も上回る</span>
+  線形条件(1−R² = 0)を含めて、SHD 中央値・連続誤差ともに本手法が良い。
+  §10 の「差がつくのは表現の同定だけ」という理解は不完全で、<strong>構造でも差がついている</strong>。
+</div>
+<div class="callout warn">
+  <span class="label">ただしハイパラの交絡がある</span>
+  本手法の B_sparsity は <strong>1e-3</strong>、Song は公式既定の <strong>1e-8</strong> で桁が 5 つ違う。
+  スパース性が構造復元に決定的なことは自分たちの実験で分かっているので、
+  <strong>構造の差はハイパラ由来かもしれない</strong>。Song の B_sparsity を 1e-3 に揃えた
+  公平性チェックを実行中。MCC の主張は公式既定をそのまま使う標準的な作法なので影響しない。
+</div>
+<p class="small muted">
+  本手法には真値不要の LiNGAM 経路もあり、その SHD 中央値は 2.5 / 0.0 / 0.5 / 0.5 / 1.5 / 3.5。
+  Song に対応物が無いので比較表には出さず、<strong>本手法だけが持つ追加能力</strong>として別枠で報告する。
+</p>
+</section>
+
+<section>
+<h2 id="h8nl">12. スケール × 非線形性の交互作用(h_dim=8、3 水準 × 10 seeds × 50k)</h2>
+<p class="small muted">
+  §10 の「動作範囲 4 倍」は h_dim=3 のみの結果だった。次元を上げても保たれるかを確認する。
+  前提として <code>pmd_h8.yaml</code> の <code>num_domains=12</code> は SV 条件の必要数 h_dim+1=9 を満たしており、
+  <strong>h_dim=8 の弱さは設定ミスではなく本物</strong>。
+</p>
+<div class="callout info">
+  <span class="label">非線形度は h_dim ごとに測り直す必要がある</span>
+  <strong>同じ slope でも h_dim が違えば非線形度が変わる</strong>(slope=0.3 は h_dim=3 で 28.07% だが
+  h_dim=8 では 20.93%)。1−R² は真の h の分布で測るため。そこで slope を揃えるのではなく
+  <strong>1−R² を h_dim=3 の水準に揃えるよう slope を二分法で逆算</strong>した
+  (0% → 1.0、10.55% → <strong>0.455</strong>、28.09% → <strong>0.224</strong>)。
+</div>
+<div class="table-wrap">
+<table>
+  <thead><tr><th class="num">m</th><th class="num">1−R²</th><th class="num">本手法 MCC</th><th class="num">≥0.9</th><th class="num">SHD</th><th class="num">/edge</th><th class="num">Song MCC</th><th class="num">≥0.9</th><th class="num">SHD</th><th class="num">/edge</th></tr></thead>
+  <tbody>
+    <tr><td class="num">3</td><td class="num">0.00%</td><td class="num">0.9914 ± 0.0104</td><td class="num">10/10</td><td class="num">2.0</td><td class="num">0.33</td><td class="num">0.9943 ± 0.0031</td><td class="num">10/10</td><td class="num">4.0</td><td class="num">0.67</td></tr>
+    <tr><td class="num">3</td><td class="num">10.54%</td><td class="num">0.9885 ± 0.0123</td><td class="num">10/10</td><td class="num">0.5</td><td class="num">0.08</td><td class="num">0.9387 ± 0.0293</td><td class="num">9/10</td><td class="num">2.5</td><td class="num">0.42</td></tr>
+    <tr><td class="num">3</td><td class="num">28.07%</td><td class="num">0.9686 ± 0.0255</td><td class="num">10/10</td><td class="num">0.0</td><td class="num">0.00</td><td class="num">0.8179 ± 0.0753</td><td class="num"><strong>2/10</strong></td><td class="num">4.5</td><td class="num">0.75</td></tr>
+    <tr><td class="num">8</td><td class="num">0.00%</td><td class="num"><strong>0.9258 ± 0.0510</strong></td><td class="num"><strong>6/10</strong></td><td class="num">14.5</td><td class="num">0.91</td><td class="num"><strong>0.9896 ± 0.0025</strong></td><td class="num">10/10</td><td class="num">10.0</td><td class="num">0.62</td></tr>
+    <tr><td class="num">8</td><td class="num">10.55%</td><td class="num">0.9700 ± 0.0471</td><td class="num">9/10</td><td class="num">6.0</td><td class="num">0.38</td><td class="num">0.9295 ± 0.0107</td><td class="num">10/10</td><td class="num">13.0</td><td class="num">0.81</td></tr>
+    <tr><td class="num">8</td><td class="num">28.09%</td><td class="num"><strong>0.8813 ± 0.1108</strong></td><td class="num">6/10</td><td class="num">8.0</td><td class="num">0.50</td><td class="num"><strong>0.6308 ± 0.0456</strong></td><td class="num"><strong>0/10</strong></td><td class="num">12.5</td><td class="num">0.78</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="small muted">
+  SHD は次元によって取りうる最大値が違うので、真のエッジ数(m=3 で 6、m=8 で 16)で割った値も併記。
+</p>
+<div class="callout warn">
+  <span class="label">主張を弱める必要がある</span>
+  MCC ≥ 0.9 を 9/10 以上という基準だと、<strong>h_dim=8 では本手法も Song も上限が 10.5% 付近で並ぶ</strong>。
+  平均 MCC で見れば差は明確(28% で <strong>0.88 対 0.63</strong>、seed 数 6/10 対 0/10)だが、
+  seed のばらつきが次元とともに増えて基準を割る。論文では「次元によらず 4 倍」ではなく
+  <strong>「h_dim=3 で動作範囲 4 倍、高次元では強い非線形下の平均 MCC で明確に優位。ただし seed 依存性が動作範囲を律速する」</strong>と書く。
+</div>
+<div class="callout bad">
+  <span class="label">線形条件では高次元だと負ける</span>
+  1−R² = 0 の h_dim=8 で <strong>Song 0.9896 / 10-of-10 に対し本手法 0.9258 / 6-of-10</strong>。
+  h_dim=3 では互角だったので、次元とともに現れた新しい現象。過完備 SAE の表現能力が
+  線形混合では過剰で、かえって解が定まりにくい可能性(未検証)。
+</div>
+</section>
+
+<section>
+<h2 id="cost">13. 計算量スケーリング — L1 の「計算可能性を保ったまま」への回答</h2>
+<div class="callout key">
+  <span class="label">なぜ測るのか</span>
+  L1 の原文は「bounded nonlinearity を<strong>計算可能性を保ったまま</strong>導入する」であり、
+  <strong>計算量の維持が条件に含まれている</strong>。Song が線形化を選んだ理由そのものが
+  「既存の非線形 CRL は Jacobian 計算がボトルネックで高次元に載らない」だったので、
+  非線形にしたと言うだけでは「結局スケールしないのでは」に答えられない。
+</div>
+<div class="table-wrap">
+<table>
+  <thead><tr><th class="num">d</th><th class="num">ours ms/step</th><th class="num">song ms/step</th><th class="num">Jacobian のみ ms/step</th><th class="num">ours MB</th><th class="num">song MB</th><th class="num">Jacobian のみ MB</th></tr></thead>
+  <tbody>
+    <tr><td class="num">4</td><td class="num">2.83</td><td class="num">0.25</td><td class="num">2.28</td><td class="num">98.7</td><td class="num">92.7</td><td class="num">105.3</td></tr>
+    <tr><td class="num">8</td><td class="num">3.11</td><td class="num">0.24</td><td class="num">4.70</td><td class="num">99.6</td><td class="num">92.8</td><td class="num">115.3</td></tr>
+    <tr><td class="num">16</td><td class="num">3.59</td><td class="num">0.27</td><td class="num">10.03</td><td class="num">101.3</td><td class="num">95.0</td><td class="num">147.6</td></tr>
+    <tr><td class="num">32</td><td class="num">4.24</td><td class="num">0.47</td><td class="num">21.00</td><td class="num">104.6</td><td class="num">95.9</td><td class="num">220.2</td></tr>
+    <tr><td class="num">64</td><td class="num">5.64</td><td class="num">0.82</td><td class="num">43.78</td><td class="num">117.2</td><td class="num">93.7</td><td class="num">351.1</td></tr>
+    <tr><td class="num">128</td><td class="num">9.21</td><td class="num">1.96</td><td class="num">95.10</td><td class="num">125.0</td><td class="num">103.4</td><td class="num">804.7</td></tr>
+    <tr><td class="num">256</td><td class="num"><strong>16.32</strong></td><td class="num"><strong>7.18</strong></td><td class="num"><strong>263.31</strong></td><td class="num"><strong>166.1</strong></td><td class="num"><strong>123.0</strong></td><td class="num"><strong>2588.0</strong></td></tr>
+  </tbody>
+</table>
+</div>
+<figure>
+  <img src="../../results/figures/fig_cost.png" alt="次元に対する 1 ステップの時間とピークメモリ" style="max-width:100%;height:auto;">
+  <figcaption class="small muted">
+    <code>make_cost_figure.py</code> が <code>results/figures/cost_scaling.json</code> から生成。
+    両対数。jacobian は本手法にも Song にも存在しない項で、
+    <strong>線形化しなければ払っていたはずのコストの参照線</strong>。
+  </figcaption>
+</figure>
+<div class="callout key">
+  <span class="label">非線形化の代償を払っていない</span>
+  d=256 で <strong>時間 ours/song = 2.27 倍</strong>。d=4 では 11 倍だったので
+  <strong>次元が上がるほど差は縮む</strong>(非線形エンコーダはほぼ定数のオーバーヘッドで、
+  次元が上がると行列演算側が支配的になるため)。一方 <strong>Jacobian だけで本手法の学習ステップ全体の
+  15.6 倍のメモリ</strong>(d=256 で 2588 MB 対 166 MB)を要し、増え方も d² に近い。
+  外挿すると d=1024 で数十 GB になり、Song の「1000 次元超は GPU に載らない」と整合する。
+  <strong>Song が線形化で得た利点を、非線形化しながら保っている</strong>。
+</div>
+<div class="callout info">
+  <span class="label">前提</span>
+  CPU 実測(GPU では絶対値も比も変わる)。jacobian は「Jacobian 計算だけ」を切り出した参照線であって、
+  特定の既存手法を実装して測ったものではない。論文では
+  <strong>「Jacobian を必要とする定式化が払うコストの参照線」</strong>と明示する。
+  バッチ方向のスケーリングは未測定(Jacobian はバッチにも比例するので差はさらに開く可能性が高い)。
+</div>
+</section>
+
+<section>
+<h2 id="burnin">14. burn-in の切り分け — 2×2 の根拠の訂正(10 seeds × 50k)</h2>
 <p class="small muted">
   2×2 の「データ軸」は<strong>4 つ同時に動いていた</strong>(真値 / length / nonlinear_scale / ドメイン変調)。
   真値は 10 seeds で互角、nonlinear_scale は §9 の nl=0.0 行で影響なしと確認済み。
@@ -827,7 +965,7 @@
 </section>
 
 <section>
-<h2 id="mixing">12. 混合の測定と損失の直接比較(seed 44)</h2>
+<h2 id="mixing">15. 混合の測定と損失の直接比較(seed 44)</h2>
 
 <h3>ĥ = L·h の当てはめ</h3>
 <div class="table-wrap">
@@ -870,7 +1008,7 @@
 </section>
 
 <section>
-<h2 id="sweeps">13. 否定に終わったスイープ(すべて seed 44、30k)</h2>
+<h2 id="sweeps">16. 否定に終わったスイープ(すべて seed 44、30k)</h2>
 
 <div class="grid cols-2">
   <div>
@@ -949,7 +1087,7 @@
 </section>
 
 <section>
-<h2 id="oracle">14. オラクル検証(2026-07-19、エンコーダなし、10k × 3 seeds)</h2>
+<h2 id="oracle">17. オラクル検証(2026-07-19、エンコーダなし、10k × 3 seeds)</h2>
 <div class="table-wrap">
 <table>
   <thead>

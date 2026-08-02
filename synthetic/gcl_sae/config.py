@@ -129,6 +129,11 @@ class GCLSAEConfig:
     # False にすると v3 以前の素の randperm 負例に戻す(負例修正の ablation 用)。
     # 「負例」に同ドメインが約 1/num_domains の割合で混入する。
     gcl_neg_resample: bool = True
+    # 負例に同ドメインを混ぜる割合(誤ラベル率)。0.0 = 完全除外、1/num_domains が
+    # 素の randperm(gcl_neg_resample=False)に相当する。負例修正がなぜ効くのかを
+    # 「誤ラベル率に対して単調に悪化するか」で確かめるためのノブ。
+    # 0.0 のときは乱数を消費しないので、既存ランの再現性は保たれる。
+    gcl_mislabel_rate: float = 0.0
     # このステップ数まで GCL 損失の勾配をエンコーダ・B・M へ流さない(スコアラーは学習する)。
     # 係数 0 の warmup はスコアラーを恒久的に潰すため使えないので、逆伝播だけ切る方式にする。
     gcl_detach_until: int = 0

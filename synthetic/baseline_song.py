@@ -68,7 +68,7 @@ def load_song_model_class(path=REFERENCE):
     raise RuntimeError(f"{path} に LinearTempInstICA が見つからない")
 
 
-def run_song(cfg, gt, device, steps):
+def run_song(cfg, gt, device, steps, b_sparsity_coeff=SONG_B_SPARSITY):
     """原実装のモデル・損失で学習する。データだけ本リポジトリの生成器を使う。"""
     B, M, A, U, domain_mu, domain_scale, A2 = gt
     LinearTempInstICA = load_song_model_class()
@@ -86,7 +86,7 @@ def run_song(cfg, gt, device, steps):
         B_sparsity = torch.abs(model.B).sum()
         M_sparsity = torch.abs(model.get_M()).sum()
         loss = (recon_loss + kl_div * SONG_KL_COEFF
-                + M_sparsity * SONG_M_SPARSITY + B_sparsity * SONG_B_SPARSITY)
+                + M_sparsity * SONG_M_SPARSITY + B_sparsity * b_sparsity_coeff)
         optimizer.zero_grad()
         loss.backward()
         optimizer.step()
@@ -112,6 +112,10 @@ def main():
                         help="データ生成の設定。モデル側の設定(M_mask 等)は原実装の値を使うため無視される")
     parser.add_argument("--seed", type=int, default=44)
     parser.add_argument("--steps", type=int, default=50_000)
+    parser.add_argument("--b-sparsity", type=float, default=None,
+                        help="B の L1 係数を上書きする(公平性チェック用)。"
+                             "既定は公式実装の 1e-8 だが、本手法は 1e-3 を使うので、"
+                             "構造復元の差がハイパラ由来でないことを確かめるのに使う。")
     parser.add_argument("--tag", default=None)
     parser.add_argument("--results-root", default=None)
     args = parser.parse_args()
@@ -131,12 +135,13 @@ def main():
     B_true, M_true = gt[0], gt[1]
     torch.manual_seed(cfg.seed)
 
-    H_np, H_hat, B_est, M_est, history = run_song(cfg, gt, device, args.steps)
+    b_sp = args.b_sparsity if args.b_sparsity is not None else SONG_B_SPARSITY
+    H_np, H_hat, B_est, M_est, history = run_song(cfg, gt, device, args.steps, b_sp)
     scores = align_and_score(H_np, H_hat, B_est, M_est, B_true, M_true, cfg.shd_threshold)
     scores.update({"method": "song", "seed": cfg.seed, "steps": args.steps,
                    "lr": SONG_LR, "wd": SONG_WD, "config": args.config,
                    "coeffs": {"kl_div": SONG_KL_COEFF, "M_sparsity": SONG_M_SPARSITY,
-                              "B_sparsity": SONG_B_SPARSITY, "M_mask": SONG_M_MASK}})
+                              "B_sparsity": b_sp, "M_mask": SONG_M_MASK}})
 
     print("\n" + "=" * 60)
     print(f"song(seed={cfg.seed})  MCC={scores['mcc']:.4f}")

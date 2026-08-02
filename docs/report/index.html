@@ -24,7 +24,7 @@
 <main class="wrap">
 
 <div class="page-head">
-  <div class="eyebrow">2026-08-01 時点</div>
+  <div class="eyebrow">2026-08-02 時点</div>
   <h1>非線形 GCL-SAE の同定可能性 — 研究の現在地</h1>
   <p class="lede">
     SAE による LLM 内部表現の分解と因果表現学習を統合し、非線形エンコーダの下でも
@@ -67,7 +67,7 @@
 </section>
 
 <section>
-  <h2 id="phaseb">Phase B の進行状況(2026-08-01)</h2>
+  <h2 id="phaseb">Phase B の進行状況(2026-08-02)</h2>
   <div class="grid cols-4">
     <div class="card stat ok">
       <span class="label">構造を完全復元した seed(SHD = 0)</span>
@@ -82,17 +82,19 @@
     <div class="card stat ok">
       <span class="label">同定できる非線形度の上限(1−R²)</span>
       <span class="value">10.5% → 42.7%</span>
-      <span class="note">先行手法 → 本手法。<strong>約 4 倍</strong>(MCC ≥ 0.9 を 9/10 以上)。10 seeds</span>
+      <span class="note">先行手法 → 本手法。<strong>約 4 倍</strong>(MCC ≥ 0.9 を 9/10 以上)。10 seeds。
+        <strong>h_dim=3 での値</strong> ── h_dim=8 では両手法とも 10.5% 付近まで縮む</span>
     </div>
-    <div class="card stat">
-      <span class="label">ablation の進捗</span>
-      <span class="value">6 / 6</span>
-      <span class="note">GCL / A8(2×2)/ notears / anchor / 負例修正 すべて完了</span>
+    <div class="card stat ok">
+      <span class="label">非線形化の計算コスト(d=256)</span>
+      <span class="value">2.27 倍</span>
+      <span class="note">先行手法比。<strong>次元とともに縮む</strong>(d=4 では 11 倍)。
+        Jacobian はメモリ 15.6 倍</span>
     </div>
   </div>
   <p class="small muted">
     詳細は<a href="results.html#phaseb">数値結果 §5</a>・<a href="results.html#baselines">§6</a>。
-    スケール実験は h_dim と nonlinear_scale が完了(<a href="results.html#scale">§7</a>)。残るは z_dim 比と h_dim=8 の長ステップ切り分け。
+    スケール実験は h_dim と nonlinear_scale が完了(<a href="results.html#scale">§7</a>)。スケール × 非線形性の交互作用も完了(<a href="results.html#h8nl">§12</a>)。残るは z_dim 比と h_dim=8 の長ステップ切り分け。
   </p>
 
   <div class="callout bad">
@@ -106,7 +108,7 @@
     支持される主張は<strong>「補助変数を仮定できる場合に限り、構造の分解まで正確に同定できる」</strong>
     (<strong>【2026-07-31 訂正】</strong>当初これを「補助変数が無いと表現すら同定できない」と説明したが誤り。
     MCC を落としていたのは <code>length=1</code> による h₀ の分散不足で、補助変数が効くのは構造復元
-    ── SHD 中央値 4.0 → 0.0。切り分けの詳細は<a href="results.html#burnin">§10</a>)。
+    ── SHD 中央値 4.0 → 0.0。切り分けの詳細は<a href="results.html#burnin">§14</a>)。
   </div>
 
   <div class="callout key">
@@ -137,6 +139,50 @@
     (<a href="results.html#mlpmix">数値結果 §10</a>)。<br>
     3 度否定されていた理由も判明: tanh 摂動は 1−R² が 6.4% までしか届かず、分離が始まる水準
     (10〜28%)に到達していなかった。効いていたのは混合の「強度」ではなく<strong>「質」(座標をまたぐか)</strong>。
+  </div>
+
+  <div class="callout key">
+    <span class="label">L1 への回答が完成 — 計算量の代償も払っていない(2026-08-02)</span>
+    L1 の原文は「bounded nonlinearity を<strong>計算可能性を保ったまま</strong>導入する」であり、
+    <strong>計算量の維持が条件に含まれている</strong>。次元 d ∈ {4…256} で実測したところ、
+    <strong>先行手法との 1 ステップの差は d=256 で 2.27 倍、しかも次元とともに縮む</strong>(d=4 では 11 倍)。
+    一方 <strong>Jacobian の計算だけで本手法の学習ステップ全体の 15.6 倍のメモリ</strong>
+    (2588 MB 対 166 MB)を要し、増え方も d² に近い。
+    <strong>先行研究が線形化で得た利点を、非線形化しながら保っている</strong>
+    (<a href="results.html#cost">数値結果 §13</a>)。
+  </div>
+
+  <div class="callout key">
+    <span class="label">A8 の必要性を実証 — 以前の「主張しない」は実験設計の誤りだった(2026-08-02)</span>
+    2026-07-27 に「2×2 で主効果も交互作用も無いので A8 の実証的必要性は主張しない」と結論していたが、
+    <strong>設計自体が間違っていた</strong>。同定可能性は損失の大域最適解の話であって SGD の着地点とは別問題。<br>
+    競合解を全列挙して目的関数の値を直接比べたところ、原論文の真値では
+    <strong>L0 も L1 も巡回性も真値と区別がつかない競合が存在</strong>する
+    (L1 差 −5.96e−08、観測分布の再現誤差 1.78e−15、eps' の非対角相関 0.0102 = 独立性も保持)。
+    <strong>目的関数のどの項もこれを排除できない = (M,B) の分解は原理的に非同定</strong>。
+    a8_fixed では m=3/5/8 の全 145 競合が厳密に排除される。
+    <strong>仮定の必要性は損失地形で検証すべきで、学習結果で検証してはいけない</strong>という教訓
+    (<a href="findings.html#theory">発見の総括 §2</a>)。
+  </div>
+
+  <div class="callout warn">
+    <span class="label">高次元では主張を弱める必要がある(2026-08-02)</span>
+    h_dim=8 で追試したところ、強い非線形(1−R² 28%)では差がむしろ拡大する
+    (平均 MCC <strong>0.88 対 0.63</strong>、seed 数 6/10 対 <strong>0/10</strong>)一方、
+    <strong>線形条件では先行手法が本手法を上回る</strong>(0.9896 / 10-of-10 対 0.9258 / 6-of-10)。
+    また MCC ≥ 0.9 を 9/10 以上という基準では<strong>両手法とも上限が 10.5% 付近で並ぶ</strong>。
+    論文では「次元によらず 4 倍」ではなく
+    <strong>「h_dim=3 で 4 倍、高次元では seed 依存性が動作範囲を律速する」</strong>と書く
+    (<a href="results.html#h8nl">数値結果 §12</a>)。
+  </div>
+
+  <div class="callout bad">
+    <span class="label">seed 選別は不可 — seed 依存性は limitation として残る(2026-08-02)</span>
+    「失敗 run は学習損失で弾けるので実運用では問題にならない」という逃げ道を検証したが
+    <strong>否定された</strong>。損失・再構成損失・GCL 損失・残差の独立性のいずれでも、
+    <strong>20% の run を捨てて成功率が 84.3% → 85.7% にしかならない</strong>(48 条件 / 310 ラン)。
+    失敗 seed は「損失が明らかに高い悪い解」ではなく
+    <strong>損失がほぼ同じで表現だけがずれた解</strong>に落ちている。
   </div>
 
   <div class="callout warn">
@@ -387,7 +433,7 @@
 
 <footer class="foot">
   数値はすべて実測値。一次資料は <code>docs/RESEARCH_LOG.md</code> と <code>results/synthetic/</code>。
-  本ページは 2026-08-01 までの内容を反映。
+  本ページは 2026-08-02 までの内容を反映。
 </footer>
 
 </main>
