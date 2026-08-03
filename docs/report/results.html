@@ -46,9 +46,10 @@
     <li><a href="#ladder">原論文設定からの梯子(2026-07-28)</a></li>
     <li><a href="#songcmp">先行研究の公式実装との直接比較(2026-07-29)</a></li>
     <li><a href="#mlpmix">可逆 MLP 混合 — L1 への回答(2026-07-31)</a></li>
-    <li><a href="#structcmp">構造復元の直接比較(同じ置換合わせで揃えた)</a></li>
+    <li><a href="#structcmp">構造復元の直接比較と公平性チェック</a></li>
     <li><a href="#h8nl">スケール × 非線形性の交互作用(h_dim=8)</a></li>
     <li><a href="#cost">計算量スケーリング(L1 の計算可能性への回答)</a></li>
+    <li><a href="#negsample">GCL の負例サンプリング(v4 の修正は理論的に逆)</a></li>
     <li><a href="#burnin">burn-in の切り分け(2×2 の根拠の訂正)</a></li>
     <li><a href="#mixing">混合と損失の直接比較</a></li>
     <li><a href="#sweeps">否定に終わったスイープ</a></li>
@@ -694,7 +695,7 @@
   </tbody>
   <caption><strong>【2026-07-31 訂正】</strong>我々の手法の MCC 0.8650 を当初「補助変数が無いと表現すら
     同定できない」と解釈したが誤り。MCC を落としていたのは <code>length=1</code>(h₀ の分散不足)で、
-    補助変数が効くのは構造復元(<a href="#burnin">§14</a>)。
+    補助変数が効くのは構造復元(<a href="#burnin">§15</a>)。
     一方 Song の手法は<strong>どちらのデータでも動く</strong>(MCC 0.991–0.995)。差がつくのは構造復元だけで、
     Song はどちらでも SHD 中央値 2.0 で頭打ち、我々は自分の設定でのみ 0.0 に到達する。</caption>
 </table>
@@ -796,7 +797,7 @@
 </section>
 
 <section>
-<h2 id="structcmp">11. 構造復元の直接比較 — 同じ置換合わせで揃えた(h_dim=3、6 水準 × 10 seeds)</h2>
+<h2 id="structcmp">11. 構造復元の直接比較と公平性チェック(h_dim=3、10 seeds)</h2>
 <p class="small muted">
   §10 の表には本手法の構造しか載せていなかったが、ベースラインも同じ指標で出せる。
   <strong>両手法とも真値による置換合わせを使った指標で揃える</strong>
@@ -816,17 +817,42 @@
   </tbody>
 </table>
 </div>
-<div class="callout key">
-  <span class="label">全 6 水準で構造復元も上回る</span>
-  線形条件(1−R² = 0)を含めて、SHD 中央値・連続誤差ともに本手法が良い。
-  §10 の「差がつくのは表現の同定だけ」という理解は不完全で、<strong>構造でも差がついている</strong>。
-</div>
 <div class="callout warn">
-  <span class="label">ただしハイパラの交絡がある</span>
+  <span class="label">ハイパラの交絡を疑い、公平性チェックを行った</span>
   本手法の B_sparsity は <strong>1e-3</strong>、Song は公式既定の <strong>1e-8</strong> で桁が 5 つ違う。
   スパース性が構造復元に決定的なことは自分たちの実験で分かっているので、
-  <strong>構造の差はハイパラ由来かもしれない</strong>。Song の B_sparsity を 1e-3 に揃えた
-  公平性チェックを実行中。MCC の主張は公式既定をそのまま使う標準的な作法なので影響しない。
+  上表の差はハイパラ由来かもしれない。そこで <strong>Song 側を 1e-3 に揃えて 3 水準 × 10 seeds を回した</strong>。
+</div>
+<div class="table-wrap">
+<table>
+  <thead><tr><th class="num">1−R²</th><th class="num">Song 1e-8(公式)SHD</th><th class="num">Song 1e-3(揃えた)SHD</th><th class="num">本手法 SHD</th><th class="num">Song 1e-3 B+M</th><th class="num">本手法 B+M</th><th class="num">p(SHD)</th></tr></thead>
+  <tbody>
+    <tr><td class="num">0.00%</td><td class="num">4.0</td><td class="num">2.5</td><td class="num">2.0</td><td class="num">0.938 ± 0.535</td><td class="num">0.875 ± 0.534</td><td class="num">0.350</td></tr>
+    <tr><td class="num">10.54%</td><td class="num">2.5</td><td class="num">2.5</td><td class="num"><strong>0.5</strong></td><td class="num">1.163 ± 0.249</td><td class="num"><strong>0.536 ± 0.246</strong></td><td class="num"><strong>0.029</strong></td></tr>
+    <tr><td class="num">28.07%</td><td class="num">4.5</td><td class="num">3.5</td><td class="num"><strong>0.0</strong></td><td class="num">1.737 ± 0.454</td><td class="num"><strong>0.646 ± 0.232</strong></td><td class="num"><strong>0.0004</strong></td></tr>
+  </tbody>
+</table>
+</div>
+<div class="callout bad">
+  <span class="label">線形条件での構造の優位は主張できない ── ハイパラ由来だった</span>
+  1−R² = 0 では Song が 1e-3 で <strong>SHD 中央値 4.0 → 2.5 に改善</strong>し、
+  本手法(2.0)との差が<strong>有意でなくなる</strong>(SHD p=0.350、B+M p=0.791)。
+  上表から「線形条件でも構造で勝っている」と読んではいけない。
+</div>
+<div class="callout key">
+  <span class="label">非線形側の優位は揃えても残る、しかも有意</span>
+  1−R² = 10.54% で SHD 中央値 <strong>0.5 対 2.5</strong>(p=0.029)、
+  28.07% で <strong>0.0 対 3.5</strong>(p=0.0004、B+M は 0.646 対 1.737 で p=0.0002)。
+  SHD=0 を達成した seed 数は 28.07% で <strong>6/10 対 0/10</strong>。
+  <strong>チューニングしたベースラインに対しても非線形側の優位は保たれる</strong>。<br>
+  なお Song の MCC は B_sparsity を変えてもほぼ不変(0.9950 / 0.9389 / 0.8192)なので、
+  <a href="#mlpmix">§10</a> の MCC の主張は影響を受けない。
+</div>
+<div class="callout info">
+  <span class="label">これが入れ子の拡張として理想的な形</span>
+  <strong>先行手法の仮定が成り立つ領域(線形観測)では互角、崩れる領域でだけ差が出る</strong>。
+  線形条件で勝ってしまうとベースラインのチューニング不足を疑われるので、
+  この結果はむしろ比較の妥当性を支持する。
 </div>
 <p class="small muted">
   本手法には真値不要の LiNGAM 経路もあり、その SHD 中央値は 2.5 / 0.0 / 0.5 / 0.5 / 1.5 / 3.5。
@@ -929,7 +955,90 @@
 </section>
 
 <section>
-<h2 id="burnin">14. burn-in の切り分け — 2×2 の根拠の訂正(10 seeds × 50k)</h2>
+<h2 id="negsample">14. GCL の負例サンプリング — v4 の「修正」は理論的に逆だった</h2>
+<div class="callout key">
+  <span class="label">GCL が要求する負例分布</span>
+  GCL は正例 (ε, u) ~ p(ε, u) と負例 ~ p(ε)p(u) を判別する。BCE の最適 logit は
+  <strong>log[p(ε|u) / p(ε)]</strong> で、これが理論(定式化 §5.1)が要求する量。
+  つまり<strong>負例の u は ε と独立に周辺分布 p(u) から引かれていなければならない</strong>。
+  素の randperm はまさにそれを行う。同ドメインを除外すると負例は p(u′|u′≠u) から引かれ、
+  u に依存するので積分布ではなくなり、最適 logit が log[p(ε|u) / p(ε|u′≠u)] という別物になる。
+</div>
+<p class="small muted">
+  実際のサンプラーを回して P(u_neg | u) を測り、周辺分布 p(u) からの KL でズレを定量した
+  (<code>test_negative_sampling.py</code>)。実測が解析値 log(K/(K−1)) と一致する。
+</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th class="num">K</th><th class="num">素の randperm</th><th class="num">同ドメイン除外(v4)</th><th class="num">理論値 log(K/(K−1))</th></tr></thead>
+  <tbody>
+    <tr><td class="num">2</td><td class="num">0.0000</td><td class="num">0.6848</td><td class="num">0.6931</td></tr>
+    <tr><td class="num">4</td><td class="num">0.0000</td><td class="num">0.2877</td><td class="num">0.2877</td></tr>
+    <tr><td class="num">8</td><td class="num">0.0000</td><td class="num">0.1336</td><td class="num">0.1335</td></tr>
+    <tr><td class="num">12</td><td class="num">0.0002</td><td class="num">0.0872</td><td class="num">0.0870</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="small muted">
+  <strong>randperm で偶然生じる同ドメインペア(率 1/K)は誤りではなく、積分布が要求するもの</strong>。
+  v4 の「修正」はそれを誤ラベルとみなした概念的な誤りだった。K=2 で最もずれる(0.69 nats)のに、
+  まさにその条件(「n_domains=2 で約 50% が誤ラベル」)を根拠に導入されていた。
+</p>
+
+<h3>誤ラベル率スイープ(6 水準 × 10 seeds × 50k)</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th class="num">誤ラベル率</th><th class="num">MCC</th><th class="num">≥0.9</th><th class="num">B+M 誤差</th><th class="num">SHD 中央値</th><th class="num">SHD=0</th><th class="num">gcl_loss</th></tr></thead>
+  <tbody>
+    <tr><td class="num">0.000</td><td class="num">0.9934 ± 0.0096</td><td class="num">10/10</td><td class="num">0.671 ± 0.489</td><td class="num">0.0</td><td class="num">7/10</td><td class="num">1.3462</td></tr>
+    <tr><td class="num">0.030</td><td class="num">0.9929 ± 0.0093</td><td class="num">10/10</td><td class="num">0.729 ± 0.487</td><td class="num">0.5</td><td class="num">5/10</td><td class="num">1.3462</td></tr>
+    <tr><td class="num">0.060</td><td class="num">0.9876 ± 0.0206</td><td class="num">10/10</td><td class="num">0.863 ± 0.512</td><td class="num">0.0</td><td class="num">6/10</td><td class="num">1.3489</td></tr>
+    <tr><td class="num">0.125</td><td class="num">0.9904 ± 0.0131</td><td class="num">10/10</td><td class="num">0.776 ± 0.596</td><td class="num">0.0</td><td class="num">6/10</td><td class="num">1.3532</td></tr>
+    <tr><td class="num">0.250</td><td class="num">0.9906 ± 0.0113</td><td class="num">10/10</td><td class="num">0.917 ± 0.709</td><td class="num">0.5</td><td class="num">5/10</td><td class="num">1.3636</td></tr>
+    <tr><td class="num">0.500</td><td class="num">0.9725 ± 0.0521</td><td class="num">9/10</td><td class="num">0.908 ± 0.400</td><td class="num">1.5</td><td class="num">4/10</td><td class="num">1.3778</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="small muted">
+  傾向検定(ラン単位、n=60): <strong>MCC ρ=−0.272 / p=0.035(有意)</strong>、B+M ρ=+0.251 / p=0.053(境界)、
+  SHD p=0.46、<strong>gcl_loss ρ=+0.663 / p&lt;0.0001(有意)</strong>。
+  誤ラベル負例が判別課題を難しくするところまでは確実に効くが、同定性能への伝播は弱い。
+</p>
+
+<h3>サンプラーの直接比較(50k で揃えた、各 10 seeds)</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>サンプラー</th><th class="num">MCC</th><th class="num">B+M 誤差</th><th class="num">SHD=0</th><th class="num">gcl_loss</th></tr></thead>
+  <tbody>
+    <tr><td>素の randperm(除外なし)</td><td class="num"><strong>0.9970</strong></td><td class="num"><strong>0.524 ± 0.151</strong></td><td class="num"><strong>8/10</strong></td><td class="num">1.3556</td></tr>
+    <tr><td>同ドメイン除外(現行 v4)</td><td class="num">0.9934</td><td class="num">0.671 ± 0.489</td><td class="num">7/10</td><td class="num">1.3462</td></tr>
+  </tbody>
+</table>
+</div>
+<div class="callout warn">
+  <span class="label">点推定は randperm 有利だが、有意ではない</span>
+  Mann-Whitney で B+M <strong>p=0.73</strong>、MCC p=0.79、分散差(Levene)p=0.19。
+  100k の既存ラン(0.521 ± 0.142 / 9-of-10)ともほぼ同値なので randperm 側はステップ数によらず安定しているが、
+  <strong>有意にするには片群 75 seeds 必要</strong>(Cohen's d = 0.459、検出力 80%)。
+  <strong>この差は現実的な seed 数では決着しない</strong>。
+</div>
+<div class="callout info">
+  <span class="label">「ズレの大きさ」が性能を決めるわけでもない</span>
+  K=8 では「除外 + 12.5% 混入」が積分布をちょうど復元する(1/8 = 12.5%、KL ≈ 0.0001)のに、
+  点推定は最悪(0.776 / 6-of-10)。単純な KL → 性能の対応は成立しない。
+  <strong>理論的な正しさと測定される性能差は別の話</strong>として扱う。
+</div>
+<div class="callout key">
+  <span class="label">結論</span>
+  除外は<strong>正しさの問題として外す</strong>(理論が要求する分布を引くため)。
+  <strong>性能上の利益は主張しない</strong>。論文には理論として書き、実験は
+  「性能差は検出できなかった(片群 75 seeds 必要)」と正直に添える。
+  期待していた「seed 依存性が消える」には至らず、<strong>seed 依存性は limitation として確定</strong>。
+</div>
+</section>
+
+<section>
+<h2 id="burnin">15. burn-in の切り分け — 2×2 の根拠の訂正(10 seeds × 50k)</h2>
 <p class="small muted">
   2×2 の「データ軸」は<strong>4 つ同時に動いていた</strong>(真値 / length / nonlinear_scale / ドメイン変調)。
   真値は 10 seeds で互角、nonlinear_scale は §9 の nl=0.0 行で影響なしと確認済み。
@@ -965,7 +1074,7 @@
 </section>
 
 <section>
-<h2 id="mixing">15. 混合の測定と損失の直接比較(seed 44)</h2>
+<h2 id="mixing">16. 混合の測定と損失の直接比較(seed 44)</h2>
 
 <h3>ĥ = L·h の当てはめ</h3>
 <div class="table-wrap">
@@ -1008,7 +1117,7 @@
 </section>
 
 <section>
-<h2 id="sweeps">16. 否定に終わったスイープ(すべて seed 44、30k)</h2>
+<h2 id="sweeps">17. 否定に終わったスイープ(すべて seed 44、30k)</h2>
 
 <div class="grid cols-2">
   <div>
@@ -1087,7 +1196,7 @@
 </section>
 
 <section>
-<h2 id="oracle">17. オラクル検証(2026-07-19、エンコーダなし、10k × 3 seeds)</h2>
+<h2 id="oracle">18. オラクル検証(2026-07-19、エンコーダなし、10k × 3 seeds)</h2>
 <div class="table-wrap">
 <table>
   <thead>

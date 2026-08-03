@@ -24,7 +24,7 @@
 <main class="wrap">
 
 <div class="page-head">
-  <div class="eyebrow">2026-08-02 時点</div>
+  <div class="eyebrow">2026-08-04 時点</div>
   <h1>非線形 GCL-SAE の同定可能性 — 研究の現在地</h1>
   <p class="lede">
     SAE による LLM 内部表現の分解と因果表現学習を統合し、非線形エンコーダの下でも
@@ -67,7 +67,7 @@
 </section>
 
 <section>
-  <h2 id="phaseb">Phase B の進行状況(2026-08-02)</h2>
+  <h2 id="phaseb">Phase B の進行状況(2026-08-04)</h2>
   <div class="grid cols-4">
     <div class="card stat ok">
       <span class="label">構造を完全復元した seed(SHD = 0)</span>
@@ -174,6 +174,28 @@
     論文では「次元によらず 4 倍」ではなく
     <strong>「h_dim=3 で 4 倍、高次元では seed 依存性が動作範囲を律速する」</strong>と書く
     (<a href="results.html#h8nl">数値結果 §12</a>)。
+  </div>
+
+  <div class="callout key">
+    <span class="label">公平性チェックで主張が正しい形に落ち着いた(2026-08-04)</span>
+    構造復元の比較で、本手法の B_sparsity が 1e-3、先行手法が公式既定の 1e-8 と桁が 5 つ違うことに気づき、
+    先行手法側を 1e-3 に揃えて回し直した。結果、<strong>線形条件では先行手法が SHD 中央値 4.0 → 2.5 に改善し、
+    差が有意でなくなる</strong>(p=0.350)一方、<strong>非線形側(1−R² = 10.5% / 28.1%)の優位は揃えても
+    残り、しかも有意</strong>(SHD 0.5 対 2.5 で p=0.029、0.0 対 3.5 で p=0.0004)。<br>
+    <strong>「先行手法の仮定が成り立つ領域では互角、崩れる領域でだけ差が出る」</strong>という
+    入れ子の拡張として理想的な形。線形条件で勝ってしまうとベースラインのチューニング不足を疑われるので、
+    この結果はむしろ比較の妥当性を支持する(<a href="results.html#structcmp">数値結果 §11</a>)。
+  </div>
+
+  <div class="callout warn">
+    <span class="label">GCL の負例サンプリング — v4 の「修正」は理論的に逆だった(2026-08-04)</span>
+    GCL は正例 p(ε,u) と負例 p(ε)p(u) を判別するので、<strong>負例の u は ε と独立に周辺分布から
+    引かれている必要がある</strong>。素の randperm がまさにそれ(実測 KL = 0.0000)で、v4 で入れた
+    同ドメイン除外は積分布から <strong>log(K/(K−1)) だけずれる</strong>。
+    <strong>randperm で偶然生じる同ドメインペア(率 1/K)は誤りではなく積分布が要求するもの</strong>だった。<br>
+    ただし<strong>性能差は検出できない</strong>(50k × 10 seeds で p=0.73、有意にするには片群 75 seeds 必要)。
+    外すのは正しさの理由で、性能上の利益は主張しない
+    (<a href="results.html#negsample">数値結果 §14</a>)。
   </div>
 
   <div class="callout bad">
@@ -433,7 +455,7 @@
 
 <footer class="foot">
   数値はすべて実測値。一次資料は <code>docs/RESEARCH_LOG.md</code> と <code>results/synthetic/</code>。
-  本ページは 2026-08-02 までの内容を反映。
+  本ページは 2026-08-04 までの内容を反映。
 </footer>
 
 </main>

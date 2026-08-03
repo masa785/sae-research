@@ -45,6 +45,7 @@
     <li><a href="#d0729">2026-07-29: 比較対象の取り違えが判明 — 先行研究の公式実装との直接比較</a></li>
     <li><a href="#d0731">2026-07-31: 可逆 MLP 混合で L1 への回答が取れた</a></li>
     <li><a href="#d0802">2026-08-02: L1 への回答が完成し、A8 の必要性も実証</a></li>
+    <li><a href="#d0804">2026-08-04: 負例サンプリングの決着</a></li>
   </ol>
 </div>
 
@@ -902,6 +903,48 @@ Phase A の最後の関門「エンコーダ込みでの GCL 必要性の実証�
   </div>
 </div>
 </section>
+
+<section>
+<h2 id="d0804">2026-08-04: 負例サンプリングの決着 — v4 の「修正」は理論的に逆だった</h2>
+
+<div class="timeline">
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-08-04</div>
+    <div class="tl-title">誤ラベル率のハイパラ化から、負例分布そのものの誤りに行き着いた</div>
+    <p class="small">
+      v4 の「同ドメイン除外」は ablation で<strong>外した方が良い</strong>と分かっていたが機序が未確定だった。
+      誤ラベル率を <code>gcl_mislabel_rate</code> として明示的なノブにし、6 水準 × 10 seeds で振った。<br>
+      <strong>予測は外れた</strong>。「除外あり(0%)が最良」にはならず、点推定では素の randperm が一貫して最良。
+      さらに<strong>同じ誤ラベル率 12.5% で結果が正反対</strong>(randperm 0.524 / 8-of-10 に対し、
+      除外後に 12.5% 混入は 0.776 / 6-of-10)になり、誤ラベル率は機序ではないと判明した。<br>
+      負例分布を直接測ったところ(<code>test_negative_sampling.py</code>)、
+      <strong>除外サンプラーは積分布 p(ε)p(u) から解析的に log(K/(K−1)) だけずれる</strong>
+      (実測が理論値と一致)。GCL の BCE 最適 logit が log[p(ε|u)/p(ε)] であるためには
+      負例の u が ε と独立に周辺分布から引かれている必要があり、<strong>randperm で偶然生じる
+      同ドメインペア(率 1/K)は誤りではなく積分布が要求するもの</strong>だった。
+      v4 の修正はそれを誤ラベルとみなした概念的な誤りで、K=2 で最もずれる(0.69 nats)のに
+      まさにその条件を根拠に導入されていた。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-08-04 ②</div>
+    <div class="tl-title">ただし性能差は検出できない — 主張は理論に留める</div>
+    <p class="small">
+      50k で揃えた直接比較(各 10 seeds)は <strong>Mann-Whitney p=0.73</strong>、分散差も p=0.19 で
+      有意でない。<strong>有意にするには片群 75 seeds 必要</strong>(Cohen's d = 0.459)。
+      誤ラベル率スイープは 60 runs で MCC のみ有意に悪化(ρ=−0.272、p=0.035)だが
+      絶対値は 0.9934 → 0.9725 と小さく、SHD には効かない。gcl_loss は強く単調(ρ=0.663)なので
+      判別課題が難しくなるところまでは確実だが、同定性能への伝播が弱い。<br>
+      <strong>結論: 除外は正しさの理由で外し、性能上の利益は主張しない</strong>。
+      期待していた「seed 依存性が消える」には至らず、<strong>seed 依存性は limitation として確定</strong>
+      (逃げ道だった損失による選別も 2026-08-02 に閉じている)。
+      <code>synthetic/CLAUDE.md</code> の「自己参照除外が必須」という記述も訂正した。
+    </p>
+  </div>
+</div>
+</section>
+
 
 
 <footer class="foot">
