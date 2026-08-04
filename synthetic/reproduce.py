@@ -9,7 +9,8 @@ Phase B クローズ(2026-08-04)の再現パッケージ。
     ../.venv/bin/python reproduce.py --run scale            # 不足している run だけ実行
     ../.venv/bin/python reproduce.py --run all --parallel 8 # 全実験(数日かかる)
     ../.venv/bin/python reproduce.py --assets               # 図表を作り直す
-    ../.venv/bin/python reproduce.py --check-assets         # 図表 14 点の実体を点検(作り直さない)
+    ../.venv/bin/python reproduce.py --check-assets         # 図表の実体を点検(作り直さない)
+    ../.venv/bin/python reproduce.py --export-paper         # 論文セットを paper/ へ書き出す
 
 **既定では既存の結果があるランはスキップする**(`--force` で上書き実行)。
 乱数消費順序に依存するので、seed とステップ数は experiments.yaml のまま変えないこと。
@@ -248,6 +249,67 @@ def do_run(manifest, target, parallel, force, dry_run):
     print(f"完了: {len(codes) - bad} 成功 / {bad} 失敗")
 
 
+def export_paper(manifest, dest=None):
+    """論文に載せる図表だけを `paper/` へ安定した名前で書き出す。
+
+    生成の正は `results/` のままにして、ここへは**コピー**する。理由は 2 つ:
+    - `results/` はタイムスタンプ付きのラン名が混ざる。論文では
+      `fig2_compare_ours_song.png` のような安定名でないと参照が壊れる。
+    - `results/` は .gitignore(実験結果は巨大)だが、論文に載せる図表は
+      版管理して差分を追いたい。
+
+    対象は experiments.yaml の各 asset に `paper: <名前>` を書いたもの。
+    拡張子は元のまま(png/pdf は paper/figures/、md は paper/tables/)。
+    """
+    import shutil
+    dest = dest or os.path.join(ROOT, "paper")
+    figs, tabs = os.path.join(dest, "figures"), os.path.join(dest, "tables")
+    os.makedirs(figs, exist_ok=True)
+    os.makedirs(tabs, exist_ok=True)
+
+    rows, missing = [], []
+    for exp in manifest:
+        for asset in exp.get("assets", []):
+            name = asset.get("paper")
+            if not name:
+                continue
+            for src_rel in asset.get("outputs") or []:
+                src = os.path.join(HERE, src_rel)
+                ext = os.path.splitext(src)[1]
+                dst_dir = tabs if ext == ".md" else figs
+                dst = os.path.join(dst_dir, f"{name}{ext}")
+                if not os.path.exists(src):
+                    missing.append(src_rel)
+                    continue
+                shutil.copy2(src, dst)
+                rows.append((name + ext, exp["id"], asset["name"], src_rel, asset["cmd"]))
+
+    rows.sort()
+    lines = ["# 論文に載せる図表", "",
+             "`synthetic/reproduce.py --export-paper` が `results/` からコピーして生成する。",
+             "**このフォルダを直接編集しない**(次回の書き出しで上書きされる)。",
+             "図表そのものを直すときは生成コマンド側を直し、`--assets` → `--export-paper` の順で回す。", "",
+             "| ファイル | 実験 | 内容 | 生成元 |", "|---|---|---|---|"]
+    for fname, exp_id, name, src, cmd in rows:
+        lines.append(f"| `{fname}` | {exp_id} | {name} | `{os.path.normpath(src)}` |")
+    lines += ["", "## 生成コマンド", ""]
+    seen = set()
+    for fname, exp_id, name, src, cmd in rows:
+        if cmd in seen:
+            continue
+        seen.add(cmd)
+        lines.append(f"- `{fname}`: `{cmd}`")
+    with open(os.path.join(dest, "README.md"), "w") as f:
+        f.write("\n".join(lines) + "\n")
+
+    print(f"[export] {len(rows)} ファイルを {os.path.relpath(dest, ROOT)}/ へ")
+    for fname, exp_id, name, src, cmd in rows:
+        print(f"  {fname:34s} <- {os.path.basename(src)}")
+    if missing:
+        print(f"[warn] 元ファイルが無い(--assets で作ってから再実行): {missing}")
+    return not missing
+
+
 def check_assets(manifest):
     """図表の実体を点検する。存在・サイズ・更新時刻を出し、欠落や空を落とす。
 
@@ -309,6 +371,8 @@ def main():
     ap.add_argument("--assets", action="store_true", help="図表を作り直す")
     ap.add_argument("--check-assets", action="store_true",
                     help="図表の実体(存在・サイズ・更新時刻)を点検する")
+    ap.add_argument("--export-paper", action="store_true",
+                    help="論文に載せる図表を paper/ へ安定した名前でコピーする")
     ap.add_argument("--parallel", type=int, default=6)
     ap.add_argument("--force", action="store_true", help="結果があっても回し直す")
     ap.add_argument("--dry-run", action="store_true")
@@ -329,8 +393,10 @@ def main():
         check_assets(manifest)
     elif args.check_assets:
         check_assets(manifest)
+    if args.export_paper:
+        export_paper(manifest)
     if not any([args.list, args.verify, args.manifest, args.run,
-                args.assets, args.check_assets]):
+                args.assets, args.check_assets, args.export_paper]):
         ap.print_help()
 
 
