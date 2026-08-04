@@ -25,8 +25,26 @@ import json
 import os
 import statistics
 
-DOD_SUM_THRESHOLD = 0.5   # B_err + M_err
+# --- DoD(2026-08-04 改訂) -------------------------------------------------
+# 旧定義は「B_err + M_err ≤ 0.5」で、これは **h_dim=3(真のエッジ 6 本)専用**だった。
+# 誤差もエッジ数もエッジ本数に比例して増えるので、次元をまたぐと同じ閾値が別の厳しさになる。
+# 現行は次元で正規化した 2 条件を主とし、旧閾値はエッジ数でスケールさせた形で併記する。
+#
+#   表現の同定 : MCC ≥ 0.9                         (次元に依存しない)
+#   構造の復元 : SHD / 真のエッジ数 ≤ 0.1          (h_dim=3 では SHD ≤ 0.6 = 実質 SHD 0)
+#   参考       : B_err + M_err ≤ 0.5 × (エッジ数 / 6)
+#
+# 真値 a8_fixed のエッジ数は M が m−1(チェーン)、B が m+1(対角 m + シンク→先頭 1)で
+# 合計 2m 本(m=3 → 6、m=5 → 10、m=8 → 16)。
 DOD_MCC_THRESHOLD = 0.9
+DOD_SHD_PER_EDGE = 0.1
+DOD_SUM_THRESHOLD_BASE = 0.5   # h_dim=3(6 エッジ)基準。次元に応じてスケールさせる
+DOD_SUM_THRESHOLD = DOD_SUM_THRESHOLD_BASE   # 後方互換(旧スクリプトが参照)
+
+
+def true_edge_count(h_dim):
+    """真値 a8_fixed の非ゼロ成分数 = M の m−1 + B の m+1 = 2m。"""
+    return 2 * h_dim
 
 
 def load_baseline_run(run_dir, metrics, scale_mode="aligned"):
@@ -38,6 +56,7 @@ def load_baseline_run(run_dir, metrics, scale_mode="aligned"):
     return {
         "run": os.path.basename(run_dir),
         "seed": metrics.get("seed"),
+        "h_dim": metrics.get("h_dim", 3),
         "source": f"baseline:{scale_mode}",
         "mcc": metrics["mcc"],
         "B_err": s["B_err"], "M_err": s["M_err"], "sum_err": s["sum_err"],
@@ -69,17 +88,20 @@ def load_run(run_dir, scale_mode="aligned"):
 
     final = metrics.get("final_step_metrics") or {}
     shd = post.get("shd_mcc") or {}
-    seed = None
+    seed, h_dim = None, 3
     cfg_path = os.path.join(run_dir, "config.yaml")
     if os.path.isfile(cfg_path):
         import yaml
         with open(cfg_path) as f:
-            seed = (yaml.safe_load(f) or {}).get("seed")
+            cfg = yaml.safe_load(f) or {}
+        seed = cfg.get("seed")
+        h_dim = cfg.get("h_dim", 3)
 
     b_err, m_err = post["B_err_mcc"], post["M_err_mcc"]
     return {
         "run": os.path.basename(run_dir),
         "seed": seed,
+        "h_dim": h_dim,
         "source": source,
         "mcc": post["final_mcc"],
         "B_err": b_err,
@@ -123,16 +145,32 @@ def group_report(name, rows):
             f"{r['sum_err']:.3f} | {r['shd_B']} | {r['shd_M']} | {r['shd_total']} | {gcl} |")
 
     mcc, sum_err, shd = summarize(rows, "mcc"), summarize(rows, "sum_err"), summarize(rows, "shd_total")
-    dod_sum = sum(1 for r in rows if r["sum_err"] <= DOD_SUM_THRESHOLD)
+    # 次元で正規化した DoD(2026-08-04 改訂)。エッジ数はランごとの h_dim から決まる。
+    edges = {true_edge_count(r.get("h_dim", 3)) for r in rows}
+    edge_note = f"{sorted(edges)[0]}" if len(edges) == 1 else "混在"
     dod_mcc = sum(1 for r in rows if r["mcc"] >= DOD_MCC_THRESHOLD)
+    dod_shd = sum(1 for r in rows if r["shd_total"] is not None
+                  and r["shd_total"] / true_edge_count(r.get("h_dim", 3)) <= DOD_SHD_PER_EDGE)
+    shd_zero = sum(1 for r in rows if r["shd_total"] == 0)
+    dod_sum = sum(1 for r in rows if r["sum_err"] <=
+                  DOD_SUM_THRESHOLD_BASE * true_edge_count(r.get("h_dim", 3)) / 6)
+    shd_per_edge = [r["shd_total"] / true_edge_count(r.get("h_dim", 3))
+                    for r in rows if r["shd_total"] is not None]
     lines += [
         "",
         f"- MCC: **{fmt(mcc, 4)}**(中央値 {mcc['median']:.4f})" if mcc else "",
         f"- B_err+M_err: **{fmt(sum_err)}**(中央値 {sum_err['median']:.3f}、"
         f"範囲 {sum_err['min']:.3f}–{sum_err['max']:.3f})" if sum_err else "",
-        f"- SHD 合計: **{fmt(shd, 2)}**(中央値 {shd['median']:.1f})" if shd else "",
-        f"- DoD: 合計誤差 ≤ {DOD_SUM_THRESHOLD} が {dod_sum}/{len(rows)}、"
-        f"MCC ≥ {DOD_MCC_THRESHOLD} が {dod_mcc}/{len(rows)}",
+        f"- SHD 合計: **{fmt(shd, 2)}**(中央値 {shd['median']:.1f}、"
+        f"エッジ数 {edge_note} で割ると中央値 "
+        f"{statistics.median(shd_per_edge):.2f})" if shd and shd_per_edge else "",
+        f"- **DoD**: MCC ≥ {DOD_MCC_THRESHOLD} が **{dod_mcc}/{len(rows)}**、"
+        f"SHD/エッジ ≤ {DOD_SHD_PER_EDGE} が **{dod_shd}/{len(rows)}**"
+        f"(うち SHD=0 は {shd_zero}/{len(rows)})",
+        f"- 参考(旧基準を次元でスケール): 合計誤差 ≤ "
+        f"{DOD_SUM_THRESHOLD_BASE * sorted(edges)[0] / 6:.2f} が {dod_sum}/{len(rows)}"
+        if len(edges) == 1 else
+        f"- 参考(旧基準を次元でスケール): {dod_sum}/{len(rows)}",
         "",
     ]
     return [ln for ln in lines if ln != ""] + [""]

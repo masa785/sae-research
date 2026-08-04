@@ -67,12 +67,12 @@
 </section>
 
 <section>
-  <h2 id="phaseb">Phase B の進行状況(2026-08-04)</h2>
+  <h2 id="phaseb">Phase B の進行状況 — <strong>2026-08-04 クローズ</strong></h2>
   <div class="grid cols-4">
     <div class="card stat ok">
       <span class="label">構造を完全復元した seed(SHD = 0)</span>
-      <span class="value">4 / 5</span>
-      <span class="note">GCL なしは <strong>0/5</strong>。SHD 閾値 0.1</span>
+      <span class="value">7 / 10</span>
+      <span class="note">標準プロトコル(50k × 10 seeds)。GCL なしは <strong>0/5</strong>(100k × 5)。SHD 閾値 0.1</span>
     </div>
     <div class="card stat ok">
       <span class="label">真の h 無しでラベル付けが一致</span>
@@ -443,12 +443,23 @@
         <td><strong>可逆 MLP 混合での検証</strong>。看板を「非線形拡張」に置くと決めたが、
           現行ベンチマーク(tanh 摂動)では非線形性が弱く実験的裏付けが得られていない。
           座標をまたいだ非線形混合で再検証する</td>
-        <td><span class="badge todo">次の一手</span></td>
+        <td><span class="badge done">完了</span></td>
+      </tr>
+      <tr>
+        <td>Phase B ⑪</td>
+        <td><strong>Phase B のクローズ(2026-08-04)</strong>。DoD 5 項目のうち 4 項目が達成、
+          残る 1 件(GCL 寄与の要因切り分け)は A8 の必要性を目的関数の側から独立に示せたため
+          未実施のままクローズと判断。<strong>DoD 判定を次元正規化版に改訂</strong>
+          (MCC ≥ 0.9 / SHD ÷ 真のエッジ数 ≤ 0.1)し、
+          <strong>再現パッケージ</strong>(<code>synthetic/experiments.yaml</code> +
+          <code>reproduce.py</code>)と<strong>主張 → 実験 → 数値の対応表</strong>
+          (<code>docs/EXPERIMENTS.md</code>)を整備した</td>
+        <td><span class="badge done">完了</span></td>
       </tr>
       <tr>
         <td>Phase C</td>
         <td>実 LLM(pythia-160m)への適用。実データでの補助変数 u の設計が鍵</td>
-        <td><span class="badge todo">計画済み</span></td>
+        <td><span class="badge active">次の一手</span></td>
       </tr>
     </tbody>
   </table>
@@ -465,6 +476,8 @@
       <tr><td>理論本体</td><td><code>docs/papers/非線形モデルにおける同定可能性.md</code> / <code>docs/papers/定式化.md</code></td></tr>
       <tr><td>実装</td><td><code>synthetic/gcl_sae/</code> + <code>synthetic/train.py</code></td></tr>
       <tr><td>論文プロトコル設定</td><td><code>synthetic/configs/paper_min_delta.yaml</code>(v2)</td></tr>
+      <tr><td>再現パッケージ</td><td><code>synthetic/experiments.yaml</code> + <code>synthetic/reproduce.py</code>(<code>--list</code> / <code>--verify</code> / <code>--run</code> / <code>--assets</code>)</td></tr>
+      <tr><td>主張 → 実験 → 数値の対応</td><td><code>docs/EXPERIMENTS.md</code>(<code>reproduce.py --manifest</code> が生成)</td></tr>
       <tr><td>実験結果</td><td><code>results/synthetic/</code>(wandb project <code>overcomplete-temporal-causal-gcl-sae</code> と対応)</td></tr>
       <tr><td>過去のレポート</td><td><code>docs/report/gcl_sae_progress_2026-07-19.html</code>(2026-07-19 時点のスナップショット)</td></tr>
     </tbody>

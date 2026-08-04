@@ -1064,6 +1064,27 @@ Phase A の最後の関門「エンコーダ込みでの GCL 必要性の実証�
       (d=32・batch=128 では MPS が CPU の 4.7 倍遅く、カーネル起動と同期が支配的)。
     </p>
   </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-08-04 ⑧</div>
+    <div class="tl-title">Phase B クローズ — DoD 判定の次元正規化と再現パッケージの整備</div>
+    <p class="small">
+      DoD 5 項目のうち 4 項目が達成。残る「GCL 寄与の要因切り分け」は、
+      <strong>A8 の必要性を目的関数の側から独立に示せた</strong>ため主張には不要と判断し、
+      未実施のままクローズした(判定表は <code>docs/RESEARCH_PLAN.md</code>)。<br>
+      <strong>DoD の判定基準を改訂</strong>。旧「B_err + M_err ≤ 0.5」は h_dim=3(エッジ 6 本)専用で、
+      誤差もエッジ数もエッジ本数に比例するため次元をまたぐと別の厳しさになっていた。
+      現行は <strong>MCC ≥ 0.9</strong>(次元非依存)と <strong>SHD ÷ 真のエッジ数 ≤ 0.1</strong>
+      (真値 a8_fixed のエッジ数は 2m)を主基準とし、旧閾値はエッジ数でスケールして併記する。<br>
+      あわせて<strong>再現パッケージ</strong>を整備した。論文の主張 1 つにつき 1 エントリの
+      <code>synthetic/experiments.yaml</code>(config・seed・ステップ数・タグ・図表の生成コマンド)を正とし、
+      <code>reproduce.py --list / --verify / --run / --assets</code> で
+      一覧・照合・実行・図表再生成ができる。既存 440 ラン全てがマニフェストの条件と一致することを確認し、
+      主張 → 実験 → 数値の対応表を <code>docs/EXPERIMENTS.md</code> に生成した。
+      図表 14 点(主図・計算量図 2 種・Figure 3 形式の定性図・各集計表・A8 競合解表)は
+      <strong>1 コマンドで全て作り直せる</strong>ことを実行して確認済み。
+    </p>
+  </div>
 </div>
 </section>
 

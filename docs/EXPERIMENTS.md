@@ -1,0 +1,177 @@
+# 実験マニフェスト(主張 → 実験 → 結果)
+
+`synthetic/experiments.yaml` を `reproduce.py --manifest` で検証して生成。
+指標は MCC ベース置換補正後(`metrics_reeval.json` があればそれ)。
+DoD は次元正規化版(MCC ≥ 0.9 / SHD ÷ 真のエッジ数 ≤ 0.1)。
+
+## standard
+
+**主張**: 標準プロトコル(tanh 混合・a8_fixed・比 4・50k)で MCC 0.9934、10 seeds 中 7 本が構造を完全復元(SHD=0)
+
+一次記録: RESEARCH_LOG 2026-07-28 / 2026-08-04、results.html#protocol
+
+| 条件 | config | seeds | n | MCC | B+M | SHD 中央値 | SHD=0 | DoD(MCC / SHD) |
+|---|---|---|---|---|---|---|---|---|
+| GCL-SAE 標準 | `paper_min_delta.yaml` | 44–53 | 10 | 0.9934 ± 0.0096 | 0.671 | 0.0 | 7/10 | 10/10 · 7/10 |
+
+- 図表: Figure 3 形式の定性図(原論文と同形式) — `make_paper_figure.py '../results/synthetic/*a8fixed50k_s44' --out-dir ../results/figures`
+
+## nonlinearity_main
+
+**主張**: 可逆 MLP 混合で、動作範囲(MCC≥0.9 を 10 seeds 中 9 以上)は Song の 1−R²≈10.5% に対し本手法 42.7% と約 4 倍。分離が最大なのは 28.07%(10/10 対 2/10)
+
+一次記録: RESEARCH_LOG 2026-07-31 / 2026-08-04、results.html#mlp
+
+| 条件 | config | seeds | n | MCC | B+M | SHD 中央値 | SHD=0 | DoD(MCC / SHD) |
+|---|---|---|---|---|---|---|---|---|
+| ours(6 水準) | `pmd_mlp01.yaml` | 44–53 | 10 | 0.7392 ± 0.1544 | 1.544 | 3.0 | 1/10 | 1/10 · 1/10 |
+| ours(6 水準) | `pmd_mlp02.yaml` | 44–53 | 10 | 0.9542 ± 0.0437 | 0.771 | 1.0 | 3/10 | 9/10 · 3/10 |
+| ours(6 水準) | `pmd_mlp03.yaml` | 44–53 | 10 | 0.9686 ± 0.0255 | 0.646 | 0.0 | 6/10 | 10/10 · 6/10 |
+| ours(6 水準) | `pmd_mlp05.yaml` | 44–53 | 10 | 0.9887 ± 0.0120 | 0.536 | 0.5 | 5/10 | 10/10 · 5/10 |
+| ours(6 水準) | `pmd_mlp07.yaml` | 44–53 | 10 | 0.9864 ± 0.0278 | 0.599 | 0.0 | 6/10 | 10/10 · 6/10 |
+| ours(6 水準) | `pmd_mlp10.yaml` | 44–53 | 10 | 0.9915 ± 0.0105 | 0.875 | 2.0 | 4/10 | 10/10 · 4/10 |
+| Song(6 水準、公式既定) | `pmd_mlp01.yaml` | 44–53 | 10 | 0.6566 ± 0.1139 | 1.933 | 3.5 | 0/10 | 0/10 · 0/10 |
+| Song(6 水準、公式既定) | `pmd_mlp02.yaml` | 44–53 | 10 | 0.7375 ± 0.0986 | 1.900 | 4.0 | 0/10 | 0/10 · 0/10 |
+| Song(6 水準、公式既定) | `pmd_mlp03.yaml` | 44–53 | 10 | 0.8179 ± 0.0753 | 2.082 | 4.5 | 0/10 | 2/10 · 0/10 |
+| Song(6 水準、公式既定) | `pmd_mlp05.yaml` | 44–53 | 10 | 0.9387 ± 0.0293 | 1.335 | 2.5 | 1/10 | 9/10 · 1/10 |
+| Song(6 水準、公式既定) | `pmd_mlp07.yaml` | 44–53 | 10 | 0.9824 ± 0.0028 | 1.141 | 3.0 | 1/10 | 10/10 · 1/10 |
+| Song(6 水準、公式既定) | `pmd_mlp10.yaml` | 44–53 | 10 | 0.9943 ± 0.0031 | 1.072 | 4.0 | 2/10 | 10/10 · 2/10 |
+| Song(B_sparsity を 1e-3 に揃えた公平版) | `pmd_mlp03.yaml` | 44–53 | 10 | 0.8192 ± 0.0740 | 1.737 | 3.5 | 0/10 | 2/10 · 0/10 |
+| Song(B_sparsity を 1e-3 に揃えた公平版) | `pmd_mlp05.yaml` | 44–53 | 10 | 0.9389 ± 0.0354 | 1.163 | 2.5 | 1/10 | 9/10 · 1/10 |
+| Song(B_sparsity を 1e-3 に揃えた公平版) | `pmd_mlp10.yaml` | 44–53 | 10 | 0.9950 ± 0.0029 | 0.938 | 2.5 | 2/10 | 10/10 · 2/10 |
+
+- 図表: 主図(MCC / SHD / 成功 seed 数の 3 パネル) — `make_nonlinearity_figure.py --out ../results/figures`
+
+## scale
+
+**主張**: MCC は次元に頑健(h_dim=8 で 10/10)だが構造の完全復元は h_dim=5 の時点で 0/10。劣化は 3→5 の段差が最大
+
+一次記録: RESEARCH_LOG 2026-08-04、results.html#scale
+
+| 条件 | config | seeds | n | MCC | B+M | SHD 中央値 | SHD=0 | DoD(MCC / SHD) |
+|---|---|---|---|---|---|---|---|---|
+| h_dim=5 / 8(h_dim=3 は standard を流用) | `pmd_h5.yaml` | 44–53 | 10 | 0.9772 ± 0.0364 | 1.639 | 3.0 | 0/10 | 9/10 · 0/10 |
+| h_dim=5 / 8(h_dim=3 は standard を流用) | `pmd_h8.yaml` | 44–53 | 10 | 0.9797 ± 0.0132 | 3.057 | 6.5 | 0/10 | 10/10 · 0/10 |
+
+
+## overcompleteness
+
+**主張**: 高次元での劣化の主因は過完備度。z_dim/h_dim を 4→2→1 と下げると h_dim=8 の全指標が単調に改善し、比 1 では MCC が Song と同等・構造は有意に上回る
+
+一次記録: RESEARCH_LOG 2026-08-04、results.html#capacity
+
+| 条件 | config | seeds | n | MCC | B+M | SHD 中央値 | SHD=0 | DoD(MCC / SHD) |
+|---|---|---|---|---|---|---|---|---|
+| h_dim=8 線形条件 比 4 / 2 / 1 | `pmd_h8_nl00.yaml` | 44–53 | 10 | 0.9258 ± 0.0510 | 5.147 | 14.5 | 0/10 | 6/10 · 0/10 |
+| h_dim=8 線形条件 比 4 / 2 / 1 | `pmd_h8_nl00_z2.yaml` | 44–53 | 10 | 0.9615 ± 0.0471 | 3.379 | 9.0 | 0/10 | 8/10 · 0/10 |
+| h_dim=8 線形条件 比 4 / 2 / 1 | `pmd_h8_nl00_z1.yaml` | 44–53 | 10 | 0.9901 ± 0.0008 | 2.435 | 6.5 | 0/10 | 10/10 · 0/10 |
+| MLP 28.07% 比 4 / 2 / 1 | `pmd_mlp03.yaml` | 44–53 | 10 | 0.9686 ± 0.0255 | 0.646 | 0.0 | 6/10 | 10/10 · 6/10 |
+| MLP 28.07% 比 4 / 2 / 1 | `pmd_mlp03_z2.yaml` | 44–53 | 10 | 0.9611 ± 0.0694 | 0.544 | 0.0 | 7/10 | 9/10 · 7/10 |
+| MLP 28.07% 比 4 / 2 / 1 | `pmd_mlp03_z1.yaml` | 44–53 | 10 | 0.9823 ± 0.0146 | 0.495 | 0.0 | 9/10 | 10/10 · 9/10 |
+
+
+## scale_x_nonlinearity
+
+**主張**: h_dim=8 では強い非線形で差が拡大(MCC 0.88 対 0.63)する一方、線形条件では Song が上。適度な非線形性が同定を助ける U 字も実在
+
+一次記録: RESEARCH_LOG 2026-08-02、results.html#h8nl
+
+| 条件 | config | seeds | n | MCC | B+M | SHD 中央値 | SHD=0 | DoD(MCC / SHD) |
+|---|---|---|---|---|---|---|---|---|
+| ours(3 水準) | `pmd_h8_nl00.yaml` | 44–53 | 10 | 0.9258 ± 0.0510 | 5.147 | 14.5 | 0/10 | 6/10 · 0/10 |
+| ours(3 水準) | `pmd_h8_nl10.yaml` | 44–53 | 10 | 0.9700 ± 0.0471 | 2.961 | 6.0 | 0/10 | 9/10 · 0/10 |
+| ours(3 水準) | `pmd_h8_nl28.yaml` | 44–53 | 10 | 0.8813 ± 0.1108 | 3.871 | 8.0 | 0/10 | 6/10 · 0/10 |
+| Song(3 水準) | `pmd_h8_nl00.yaml` | 44–53 | 10 | 0.9896 ± 0.0025 | 3.542 | 10.0 | 0/10 | 10/10 · 0/10 |
+| Song(3 水準) | `pmd_h8_nl10.yaml` | 44–53 | 10 | 0.9295 ± 0.0107 | 4.425 | 13.0 | 0/10 | 10/10 · 0/10 |
+| Song(3 水準) | `pmd_h8_nl28.yaml` | 44–53 | 10 | 0.6308 ± 0.0456 | 5.719 | 12.5 | 0/10 | 0/10 · 0/10 |
+
+
+## negative_sampling
+
+**主張**: GCL の負例は積分布から引くのが理論的要件。誤ラベル率を上げると MCC のみ有意に悪化(60 runs、ρ=−0.272)。サンプラー切り替えは動作範囲が縮むため不採用
+
+一次記録: RESEARCH_LOG 2026-08-02 / 2026-08-04、results.html#negsample
+
+| 条件 | config | seeds | n | MCC | B+M | SHD 中央値 | SHD=0 | DoD(MCC / SHD) |
+|---|---|---|---|---|---|---|---|---|
+| 誤ラベル率スイープ(6 水準) | `pmd_mis000.yaml` | 44–53 | 10 | 0.9934 ± 0.0096 | 0.671 | 0.0 | 7/10 | 10/10 · 7/10 |
+| 誤ラベル率スイープ(6 水準) | `pmd_mis003.yaml` | 44–53 | 10 | 0.9929 ± 0.0093 | 0.729 | 0.5 | 5/10 | 10/10 · 5/10 |
+| 誤ラベル率スイープ(6 水準) | `pmd_mis006.yaml` | 44–53 | 10 | 0.9876 ± 0.0206 | 0.863 | 0.0 | 6/10 | 10/10 · 6/10 |
+| 誤ラベル率スイープ(6 水準) | `pmd_mis0125.yaml` | 44–53 | 10 | 0.9904 ± 0.0131 | 0.776 | 0.0 | 6/10 | 10/10 · 6/10 |
+| 誤ラベル率スイープ(6 水準) | `pmd_mis025.yaml` | 44–53 | 10 | 0.9906 ± 0.0113 | 0.917 | 0.5 | 5/10 | 10/10 · 5/10 |
+| 誤ラベル率スイープ(6 水準) | `pmd_mis050.yaml` | 44–53 | 10 | 0.9725 ± 0.0521 | 0.908 | 1.5 | 4/10 | 9/10 · 4/10 |
+| 素の randperm(tanh 混合 / MLP 2 水準) | `pmd_negnaive.yaml` | 44–53 | 10 | 0.9970 ± 0.0035 | 0.524 | 0.0 | 8/10 | 10/10 · 8/10 |
+| 素の randperm(tanh 混合 / MLP 2 水準) | `pmd_mlp02_nn.yaml` | 44–53 | 10 | 0.8793 ± 0.1303 | 0.973 | 1.5 | 3/10 | 7/10 · 3/10 |
+| 素の randperm(tanh 混合 / MLP 2 水準) | `pmd_mlp03_nn.yaml` | 44–53 | 10 | 0.9516 ± 0.0417 | 0.899 | 2.0 | 0/10 | 9/10 · 0/10 |
+
+- 図表: 負例分布の実測(積分布からの KL) — `test_negative_sampling.py`
+
+## gcl_ablation
+
+**主張**: スパース最小性を正しく効かせた条件(1e-3)でも 5/5 seeds で GCL 優位。スパース性と GCL は役割が別
+
+一次記録: RESEARCH_LOG 2026-07-22、findings.html
+
+| 条件 | config | seeds | n | MCC | B+M | SHD 中央値 | SHD=0 | DoD(MCC / SHD) |
+|---|---|---|---|---|---|---|---|---|
+| GCL あり / なし(100k × 5 seeds) | `paper_min_delta.yaml` | 44–48 | 5 | 0.9936 ± 0.0089 | 0.629 | 0.0 | 4/5 | 5/5 · 4/5 |
+| GCL あり / なし(100k × 5 seeds) | `paper_min_delta_nogcl.yaml` | 44–48 | 5 | 0.9313 ± 0.0822 | 1.490 | 2.0 | 0/5 | 4/5 · 0/5 |
+
+
+## component_ablation
+
+**主張**: notears は最悪ケースの抑制に効き、anchor は 5/5 seeds で偽エッジを作る(外す判断が本学習でも支持された)
+
+一次記録: RESEARCH_LOG 2026-07-26、results.html#ablation
+
+| 条件 | config | seeds | n | MCC | B+M | SHD 中央値 | SHD=0 | DoD(MCC / SHD) |
+|---|---|---|---|---|---|---|---|---|
+| notears なし / anchor 復活(100k × 5 seeds) | `pmd_nonotears.yaml` | 44–48 | 5 | 0.9851 ± 0.0252 | 1.571 | 0.0 | 3/5 | 5/5 · 3/5 |
+| notears なし / anchor 復活(100k × 5 seeds) | `pmd_anchor.yaml` | 44–48 | 5 | 0.9886 ± 0.0142 | 0.868 | 1.0 | 0/5 | 5/5 · 0/5 |
+
+
+## baselines
+
+**主張**: 二段構え(SAE + 事後 VAR-LiNGAM)は失敗し、同時学習の必要性が示せる。Linear IDOL は Song とは別手法なので付録扱い
+
+一次記録: RESEARCH_LOG 2026-07-27 / 2026-07-29、results.html#baseline
+
+| 条件 | config | seeds | n | MCC | B+M | SHD 中央値 | SHD=0 | DoD(MCC / SHD) |
+|---|---|---|---|---|---|---|---|---|
+| SAE + 事後 VAR-LiNGAM | `paper_min_delta.yaml` | 44–48 | 5 | 0.7632 ± 0.1235 | 3.683 | 6.0 | 0/5 | 1/5 · 0/5 |
+| Linear IDOL(縮退を潰した設定。付録) | `paper_min_delta.yaml` | 44–48 | 5 | 0.6071 ± 0.0211 | 3.401 | 6.0 | 0/5 | 0/5 · 0/5 |
+
+
+## ladder_songdata
+
+**主張**: 原論文が数値を出していない実験の数値化。Song の手法 × Song のプロトコルは MCC 0.9914 だが SHD 中央値 2.0 で、Figure 3 の見た目ほど構造は復元できていない。本手法を同じデータ設定に置くと劣る(= 梯子の段1)が、これはモデル構造の違いによるもので手法の優劣ではない
+
+一次記録: RESEARCH_LOG 2026-07-29、timeline.html
+
+| 条件 | config | seeds | n | MCC | B+M | SHD 中央値 | SHD=0 | DoD(MCC / SHD) |
+|---|---|---|---|---|---|---|---|---|
+| ours(Song のデータ設定 = 梯子の段1、劣るのが既知) | `repro_song_gcl.yaml` | 44–53 | 10 | 0.8645 ± 0.0060 | 2.842 | 2.5 | 0/10 | 0/10 · 0/10 |
+| Song 公式実装 | `repro_song.yaml` | 44–53 | 10 | 0.9914 ± 0.0051 | 1.193 | 2.0 | 1/10 | 10/10 · 1/10 |
+
+
+## cost
+
+**主張**: 非線形化の代償を払っていない(Song 比 d=256 で 2.30 倍・次元とともに縮む)。Jacobian は次元とバッチの両方に比例し、d=256 で本手法の学習ステップ全体の 1.75 倍の時間・6.08 倍のメモリ
+
+一次記録: RESEARCH_LOG 2026-08-02 / 2026-08-04、results.html#cost
+
+- スクリプト: `measure_cost.py --dims 4,8,16,32,64,128,256 --methods ours,song,jacobian --n-jacobian batch --device cpu --out-name cost_scaling_fairjac_cpu.json` — 出力あり
+- スクリプト: `measure_cost.py --dims 4,8,16,32,64,128,256 --methods ours,song,jacobian --n-jacobian batch --device mps --out-name cost_scaling_fairjac_mps.json` — 出力あり
+- スクリプト: `measure_cost.py --batches 128,256,512,1024,2048,4096 --dim 32 --methods ours,song,jacobian,jacobian_full --device cpu` — 出力あり
+- スクリプト: `measure_cost.py --batches 128,256,512,1024,2048,4096 --dim 32 --methods ours,song,jacobian,jacobian_full --device mps` — 出力あり
+- 図表: 計算量図(次元軸) — `make_cost_figure.py`
+- 図表: 計算量図(バッチ軸 × CPU/GPU) — `make_cost_batch_figure.py`
+
+## a8_competitors
+
+**主張**: 原論文の真値は A8 違反で、L0・L1・非巡回性のどれでも排除できない競合解が実在する。a8_fixed では 145 競合すべてが排除される
+
+一次記録: RESEARCH_LOG 2026-08-02、method.html#a8
+
+- スクリプト: `test_a8_competitor.py` — 出力未確認
+

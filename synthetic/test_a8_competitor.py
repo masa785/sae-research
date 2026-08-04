@@ -182,10 +182,19 @@ def analyse(variant, h_dim=3):
         print(f"    [{e}] L1 差 = {dl1:+.3e}(厳密な同値なら 0)、"
               f"観測分布の再現誤差 {err:.2e}、eps' の非対角相関 最大 {off:.4f}")
     return {"variant": f"{variant} (m={h_dim})", "a8_ok": a8["a8_ok"], "n": len(rows),
-            "l0_tie": n_l0_tie, "l1_win": n_l1_win, "survive": n_survive}
+            "l0_tie": n_l0_tie, "l1_win": n_l1_win, "survive": n_survive,
+            "survivors": [{"edges": ",".join(f"{i}<-{j}" for i, j in es),
+                           "l1_diff": dl1, "recon_err": err, "eps_offdiag": off}
+                          for es, dl1, err, off in survivors]}
 
 
 def main():
+    import argparse
+    ap = argparse.ArgumentParser(description="A8 の競合解を全列挙して目的関数の値を比べる")
+    ap.add_argument("--out", default=None,
+                    help="まとめ表の書き出し先(.md。論文の A8 表をここから作る)")
+    args = ap.parse_args()
+
     out = [analyse("paper"), analyse("a8_fixed"),
            analyse("a8_fixed", h_dim=5), analyse("a8_fixed", h_dim=8)]
     print(f"\n{'=' * 78}\nまとめ\n{'=' * 78}")
@@ -194,6 +203,28 @@ def main():
     for o in out:
         print(f"{o['variant']:12s} {'成立' if o['a8_ok'] else '違反':>6s} {o['n']:>6d} "
               f"{o['l0_tie']:>12d} {o['l1_win']:>9d} {o['survive']:>9d}")
+
+    if args.out:
+        lines = ["# A8 の競合解の全列挙(部分縮約クラス)", "",
+                 "`test_a8_competitor.py --out` が生成。競合は W = (I − M_sub)⁻¹ による部分縮約で、",
+                 "eps' = D·eps は成分ごとのスケール変更なので **GCL 項と KL 項では排除できない**",
+                 "(効くのはスパース性と非巡回性だけ)。", "",
+                 "| 真値 | A8 | 競合数 | L0 で真値以下 | L1 で排除 | どの項でも排除不能 |",
+                 "|---|---|---|---|---|---|"]
+        for o in out:
+            lines.append(f"| {o['variant']} | {'成立' if o['a8_ok'] else '**違反**'} | {o['n']} | "
+                         f"{o['l0_tie']} | {o['l1_win']} | {o['survive']} |")
+        detail = [(o, s) for o in out for s in o["survivors"]]
+        if detail:
+            lines += ["", "## 排除できない競合の詳細", ""]
+            for o, s in detail:
+                lines.append(
+                    f"- **{o['variant']}** 縮約エッジ `{s['edges']}`: L1 差 {s['l1_diff']:+.3e}、"
+                    f"観測分布の再現誤差 {s['recon_err']:.2e}、eps′ の非対角相関 最大 {s['eps_offdiag']:.4f}"
+                    " — 観測分布もノイズの独立性も保つので、目的関数のどの項でも真値と区別できない")
+        with open(args.out, "w") as f:
+            f.write("\n".join(lines) + "\n")
+        print(f"\n[saved] {args.out}")
 
 
 if __name__ == "__main__":
