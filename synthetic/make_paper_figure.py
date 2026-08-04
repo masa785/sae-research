@@ -13,6 +13,11 @@
 
 置換は MCC ベース(真の h との対応)で補正する。実データでは使えない補正だが、
 原論文の図も真値と並べる前提なので同じ土俵。LiNGAM ベース補正版が必要なら --lingam を付ける。
+
+**符号は等価類の範囲で合わせる**(2026-07-31 の評価規約、`align_signs`)。置換を直した後に
+残る自由度は符号ベクトルの連動した反転だけで、旧版のように成分ごとに |推定値| を取ると
+等価類より緩くなる(どんな符号パターンでも真値に合って見える)。図に表示するのは
+符号整合後の**符号付きの値**で、見出しに選ばれた符号ベクトル s も出す。
 """
 
 import argparse
@@ -28,7 +33,7 @@ import torch
 from eval_from_checkpoint import rebuild_ground_truth
 from gcl_sae.config import GCLSAEConfig
 from gcl_sae.data import generate_synthetic_data
-from gcl_sae.metrics import compute_shd
+from gcl_sae.metrics import align_signs, compute_shd
 from gcl_sae.model import OvercompleteTemporalCausalGCLSAE
 from utils import compute_mcc
 
@@ -94,11 +99,21 @@ def build_figure(run_dir, use_lingam=False, out_dir=None, eval_seed=12345):
         B_var = np.linalg.lstsq(h_prev, h_curr, rcond=None)[0]
         lm = DirectLiNGAM(); lm.fit(h_curr - h_prev @ B_var)
         idx = np.asarray(lm.causal_order_)
-    B_c = np.abs(B_est[idx][:, idx])
-    M_c = np.abs(M_est[idx][:, idx])
+    B_p = B_est[idx][:, idx]
+    M_p = M_est[idx][:, idx]
 
-    shd = compute_shd(B_c, M_c, B, M, threshold=cfg.shd_threshold)
-    b_err = float(np.abs(B_c - B).sum()); m_err = float(np.abs(M_c - M).sum())
+    # 符号整合(2026-07-31 の評価規約)。同定可能性が言うのは ĥ = D P h までなので、
+    # 置換を直したあとに残る自由度は符号ベクトル s ∈ {±1}^m の**連動した**反転だけ。
+    # 旧版はここで成分ごとに |推定値| を取っており、等価類より緩い表示になっていた
+    # (どんな符号パターンでも真値に合って見えてしまう)。
+    signed = align_signs(B_p, M_p, B, M)
+    B_c, M_c = signed["B_aligned"], signed["M_aligned"]
+    b_err, m_err = signed["B_err"], signed["M_err"]
+    b_err_abs = float(np.abs(np.abs(B_p) - B).sum())
+    m_err_abs = float(np.abs(np.abs(M_p) - M).sum())
+
+    # SHD は符号を見ない(エッジの有無だけ)ので従来どおり絶対値で判定する
+    shd = compute_shd(np.abs(B_p), np.abs(M_p), B, M, threshold=cfg.shd_threshold)
 
     cc = mcc["cc"][:, mcc["col_ind"]]   # 対角が一致ペアの相関になるよう並べ替え
 
@@ -121,10 +136,12 @@ def build_figure(run_dir, use_lingam=False, out_dir=None, eval_seed=12345):
     fig.colorbar(im, ax=axes, fraction=0.012, pad=0.01)
 
     tag = os.path.basename(run_dir)
+    signs = "".join("+" if v > 0 else "-" for v in signed["signs"])
     fig.suptitle(
         f"{tag}    MCC = {mcc['mcc']:.4f}   "
         f"$B_{{err}}$ = {b_err:.3f}   $M_{{err}}$ = {m_err:.3f}   SHD = {shd['shd_total']}"
         # matplotlib に CJK フォントが無いので図中の文字列は ASCII に限る
+        + f"   (sign-aligned, s = {signs})"
         + ("   (LiNGAM-based permutation)" if use_lingam else "   (MCC-based permutation)"),
         fontsize=9, y=1.02)
 
@@ -135,7 +152,8 @@ def build_figure(run_dir, use_lingam=False, out_dir=None, eval_seed=12345):
     fig.savefig(path, dpi=180, bbox_inches="tight")
     plt.close(fig)
     print(f"[saved] {path}  MCC={mcc['mcc']:.4f} B_err={b_err:.3f} M_err={m_err:.3f} "
-          f"SHD={shd['shd_total']}")
+          f"SHD={shd['shd_total']}  signs={signs}"
+          f"  (絶対値評価なら B_err={b_err_abs:.3f} M_err={m_err_abs:.3f})")
     return path
 
 

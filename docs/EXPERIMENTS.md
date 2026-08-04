@@ -14,7 +14,7 @@ DoD は次元正規化版(MCC ≥ 0.9 / SHD ÷ 真のエッジ数 ≤ 0.1)。
 |---|---|---|---|---|---|---|---|---|
 | GCL-SAE 標準 | `paper_min_delta.yaml` | 44–53 | 10 | 0.9934 ± 0.0096 | 0.671 | 0.0 | 7/10 | 10/10 · 7/10 |
 
-- 図表: Figure 3 形式の定性図(原論文と同形式) — `make_paper_figure.py '../results/synthetic/*a8fixed50k_s44' --out-dir ../results/figures`
+- 図表: Figure 3 形式の定性図(tanh 混合。10 seeds の中央値 = s44) — `make_paper_figure.py '../results/synthetic/*a8fixed50k_s44' --out-dir ../results/figures`
 
 ## nonlinearity_main
 
@@ -41,6 +41,7 @@ DoD は次元正規化版(MCC ≥ 0.9 / SHD ÷ 真のエッジ数 ≤ 0.1)。
 | Song(B_sparsity を 1e-3 に揃えた公平版) | `pmd_mlp10.yaml` | 44–53 | 10 | 0.9950 ± 0.0029 | 0.938 | 2.5 | 2/10 | 10/10 · 2/10 |
 
 - 図表: 主図(MCC / SHD / 成功 seed 数の 3 パネル) — `make_nonlinearity_figure.py --out ../results/figures`
+- 図表: Figure 3 形式の定性図(可逆 MLP 混合 1−R²=28.07%。10 seeds の中央値 = s45) — `make_paper_figure.py '../results/synthetic/*ours_mlp03_s45' --out-dir ../results/figures`
 
 ## scale
 
@@ -53,6 +54,7 @@ DoD は次元正規化版(MCC ≥ 0.9 / SHD ÷ 真のエッジ数 ≤ 0.1)。
 | h_dim=5 / 8(h_dim=3 は standard を流用) | `pmd_h5.yaml` | 44–53 | 10 | 0.9772 ± 0.0364 | 1.639 | 3.0 | 0/10 | 9/10 · 0/10 |
 | h_dim=5 / 8(h_dim=3 は standard を流用) | `pmd_h8.yaml` | 44–53 | 10 | 0.9797 ± 0.0132 | 3.057 | 6.5 | 0/10 | 10/10 · 0/10 |
 
+- 図表: 次元ごとの集計表(SHD/エッジで正規化した DoD つき) — `aggregate.py --title 'スケール実験(50k × 10 seeds)' --group 'h_dim 3=../results/synthetic/*a8fixed50k_s*' --group 'h_dim 5=../results/synthetic/*ours_h5_50k_s*' --group 'h_dim 8=../results/synthetic/*ours_h8_50k_s*' --out ../results/synthetic/summary_scale_hdim`
 
 ## overcompleteness
 
@@ -69,6 +71,7 @@ DoD は次元正規化版(MCC ≥ 0.9 / SHD ÷ 真のエッジ数 ≤ 0.1)。
 | MLP 28.07% 比 4 / 2 / 1 | `pmd_mlp03_z2.yaml` | 44–53 | 10 | 0.9611 ± 0.0694 | 0.544 | 0.0 | 7/10 | 9/10 · 7/10 |
 | MLP 28.07% 比 4 / 2 / 1 | `pmd_mlp03_z1.yaml` | 44–53 | 10 | 0.9823 ± 0.0146 | 0.495 | 0.0 | 9/10 | 10/10 · 9/10 |
 
+- 図表: 過完備度の集計表 — `aggregate.py --title '過完備度スイープ' --group 'h8 比4=../results/synthetic/*ours_h8nl00_s*' --group 'h8 比2=../results/synthetic/*ours_h8nl00z2_s*' --group 'h8 比1=../results/synthetic/*ours_h8nl00z1_s*' --group 'mlp03 比4=../results/synthetic/*ours_mlp03_s*' --group 'mlp03 比2=../results/synthetic/*ours_mlp03z2_s*' --group 'mlp03 比1=../results/synthetic/*ours_mlp03z1_s*' --out ../results/synthetic/summary_capacity`
 
 ## scale_x_nonlinearity
 
@@ -85,6 +88,7 @@ DoD は次元正規化版(MCC ≥ 0.9 / SHD ÷ 真のエッジ数 ≤ 0.1)。
 | Song(3 水準) | `pmd_h8_nl10.yaml` | 44–53 | 10 | 0.9295 ± 0.0107 | 4.425 | 13.0 | 0/10 | 10/10 · 0/10 |
 | Song(3 水準) | `pmd_h8_nl28.yaml` | 44–53 | 10 | 0.6308 ± 0.0456 | 5.719 | 12.5 | 0/10 | 0/10 · 0/10 |
 
+- 図表: h_dim=8 の非線形性スイープ表 — `aggregate.py --title 'h_dim=8 × 非線形性' --group 'ours 0%=../results/synthetic/*ours_h8nl00_s*' --group 'ours 10.5%=../results/synthetic/*ours_h8nl10_s*' --group 'ours 28.1%=../results/synthetic/*ours_h8nl28_s*' --group 'song 0%=../results/synthetic/*song_h8nl00_s*' --group 'song 10.5%=../results/synthetic/*song_h8nl10_s*' --group 'song 28.1%=../results/synthetic/*song_h8nl28_s*' --out ../results/synthetic/summary_scale_nl`
 
 ## negative_sampling
 
@@ -105,6 +109,7 @@ DoD は次元正規化版(MCC ≥ 0.9 / SHD ÷ 真のエッジ数 ≤ 0.1)。
 | 素の randperm(tanh 混合 / MLP 2 水準) | `pmd_mlp03_nn.yaml` | 44–53 | 10 | 0.9516 ± 0.0417 | 0.899 | 2.0 | 0/10 | 9/10 · 0/10 |
 
 - 図表: 負例分布の実測(積分布からの KL) — `test_negative_sampling.py`
+- 図表: 誤ラベル率スイープの表 — `aggregate.py --title '誤ラベル率スイープ' --group '0.000=../results/synthetic/*ours_mis000_s*' --group '0.030=../results/synthetic/*ours_mis003_s*' --group '0.060=../results/synthetic/*ours_mis006_s*' --group '0.125=../results/synthetic/*ours_mis0125_s*' --group '0.250=../results/synthetic/*ours_mis025_s*' --group '0.500=../results/synthetic/*ours_mis050_s*' --out ../results/synthetic/summary_mislabel`
 
 ## gcl_ablation
 
@@ -117,6 +122,7 @@ DoD は次元正規化版(MCC ≥ 0.9 / SHD ÷ 真のエッジ数 ≤ 0.1)。
 | GCL あり / なし(100k × 5 seeds) | `paper_min_delta.yaml` | 44–48 | 5 | 0.9936 ± 0.0089 | 0.629 | 0.0 | 4/5 | 5/5 · 4/5 |
 | GCL あり / なし(100k × 5 seeds) | `paper_min_delta_nogcl.yaml` | 44–48 | 5 | 0.9313 ± 0.0822 | 1.490 | 2.0 | 0/5 | 4/5 · 0/5 |
 
+- 図表: GCL ablation 表 — `aggregate.py --title 'GCL ablation(1e-3, 100k × 5 seeds)' --group 'GCLあり=../results/synthetic/*sp1e3_100k_s*' --group 'GCLなし=../results/synthetic/*nogcl1e3_s*' --out ../results/synthetic/summary_gcl_ablation`
 
 ## component_ablation
 
@@ -129,6 +135,7 @@ DoD は次元正規化版(MCC ≥ 0.9 / SHD ÷ 真のエッジ数 ≤ 0.1)。
 | notears なし / anchor 復活(100k × 5 seeds) | `pmd_nonotears.yaml` | 44–48 | 5 | 0.9851 ± 0.0252 | 1.571 | 0.0 | 3/5 | 5/5 · 3/5 |
 | notears なし / anchor 復活(100k × 5 seeds) | `pmd_anchor.yaml` | 44–48 | 5 | 0.9886 ± 0.0142 | 0.868 | 1.0 | 0/5 | 5/5 · 0/5 |
 
+- 図表: コンポーネント ablation 表 — `aggregate.py --title 'Phase B ablation(100k × 5 seeds)' --group 'baseline=../results/synthetic/*sp1e3_100k_s*' --group 'notearsなし=../results/synthetic/*nonotears*_s*' --group 'anchorあり=../results/synthetic/*anchor_s*' --out ../results/synthetic/summary_phaseB_ablation`
 
 ## baselines
 
@@ -141,6 +148,7 @@ DoD は次元正規化版(MCC ≥ 0.9 / SHD ÷ 真のエッジ数 ≤ 0.1)。
 | SAE + 事後 VAR-LiNGAM | `paper_min_delta.yaml` | 44–48 | 5 | 0.7632 ± 0.1235 | 3.683 | 6.0 | 0/5 | 1/5 · 0/5 |
 | Linear IDOL(縮退を潰した設定。付録) | `paper_min_delta.yaml` | 44–48 | 5 | 0.6071 ± 0.0211 | 3.401 | 6.0 | 0/5 | 0/5 · 0/5 |
 
+- 図表: ベースライン比較表 — `aggregate.py --title 'ベースライン比較(100k × 5 seeds)' --group 'GCL-SAE=../results/synthetic/*sp1e3_100k_s*' --group 'SAE+VAR-LiNGAM=../results/synthetic/*baseline_sae_lingam_s*' --group 'Linear IDOL(付録)=../results/synthetic/*baseline_linear_idol_s*' --out ../results/synthetic/summary_baselines`
 
 ## ladder_songdata
 
@@ -153,6 +161,7 @@ DoD は次元正規化版(MCC ≥ 0.9 / SHD ÷ 真のエッジ数 ≤ 0.1)。
 | ours(Song のデータ設定 = 梯子の段1、劣るのが既知) | `repro_song_gcl.yaml` | 44–53 | 10 | 0.8645 ± 0.0060 | 2.842 | 2.5 | 0/10 | 0/10 · 0/10 |
 | Song 公式実装 | `repro_song.yaml` | 44–53 | 10 | 0.9914 ± 0.0051 | 1.193 | 2.0 | 1/10 | 10/10 · 1/10 |
 
+- 図表: 梯子表(Song のプロトコル上での両手法) — `aggregate.py --title '梯子: Song のデータ設定' --group 'ours(段1)=../results/synthetic/*ours_songdata_s*' --group 'Song 公式=../results/synthetic/*song_songdata_s*' --out ../results/synthetic/summary_expA`
 
 ## cost
 
@@ -174,4 +183,5 @@ DoD は次元正規化版(MCC ≥ 0.9 / SHD ÷ 真のエッジ数 ≤ 0.1)。
 一次記録: RESEARCH_LOG 2026-08-02、method.html#a8
 
 - スクリプト: `test_a8_competitor.py` — 出力未確認
+- 図表: A8 競合解表 — `test_a8_competitor.py --out ../results/synthetic/summary_a8_competitors.md`
 

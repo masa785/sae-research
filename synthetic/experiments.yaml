@@ -28,7 +28,7 @@ experiments:
     claim: "標準プロトコル(tanh 混合・a8_fixed・比 4・50k)で MCC 0.9934、10 seeds 中 7 本が構造を完全復元(SHD=0)"
     source: "RESEARCH_LOG 2026-07-28 / 2026-08-04、results.html#protocol"
     assets:
-      - name: "Figure 3 形式の定性図(原論文と同形式)"
+      - name: "Figure 3 形式の定性図(tanh 混合。10 seeds の中央値 = s44)"
         cmd: "make_paper_figure.py '../results/synthetic/*a8fixed50k_s44' --out-dir ../results/figures"
         outputs: ["../results/figures/paper_figure3_20260728_234343_a8fixed50k_s44.png"]
     runs:
@@ -45,6 +45,9 @@ experiments:
       - name: "主図(MCC / SHD / 成功 seed 数の 3 パネル)"
         cmd: "make_nonlinearity_figure.py --out ../results/figures"
         outputs: ["../results/figures/fig_nonlinearity.png", "../results/figures/fig_nonlinearity.pdf"]
+      - name: "Figure 3 形式の定性図(可逆 MLP 混合 1−R²=28.07%。10 seeds の中央値 = s45)"
+        cmd: "make_paper_figure.py '../results/synthetic/*ours_mlp03_s45' --out-dir ../results/figures"
+        outputs: ["../results/figures/paper_figure3_20260731_022830_ours_mlp03_s45.png"]
     runs:
       - label: "ours(6 水準)"
         runner: ours
