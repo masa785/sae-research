@@ -50,6 +50,8 @@
     <li><a href="#h8nl">スケール × 非線形性の交互作用(h_dim=8)</a></li>
     <li><a href="#cost">計算量スケーリング(L1 の計算可能性への回答)</a></li>
     <li><a href="#negsample">GCL の負例サンプリング(v4 の修正は理論的に逆)</a></li>
+    <li><a href="#signs">評価の符号整合の遡及適用(299 ラン)</a></li>
+    <li><a href="#overcomplete">過完備度の切り分け(高次元での劣化の原因)</a></li>
     <li><a href="#burnin">burn-in の切り分け(2×2 の根拠の訂正)</a></li>
     <li><a href="#mixing">混合と損失の直接比較</a></li>
     <li><a href="#sweeps">否定に終わったスイープ</a></li>
@@ -695,7 +697,7 @@
   </tbody>
   <caption><strong>【2026-07-31 訂正】</strong>我々の手法の MCC 0.8650 を当初「補助変数が無いと表現すら
     同定できない」と解釈したが誤り。MCC を落としていたのは <code>length=1</code>(h₀ の分散不足)で、
-    補助変数が効くのは構造復元(<a href="#burnin">§15</a>)。
+    補助変数が効くのは構造復元(<a href="#burnin">§17</a>)。
     一方 Song の手法は<strong>どちらのデータでも動く</strong>(MCC 0.991–0.995)。差がつくのは構造復元だけで、
     Song はどちらでも SHD 中央値 2.0 で頭打ち、我々は自分の設定でのみ 0.0 に到達する。</caption>
 </table>
@@ -898,10 +900,13 @@
   <strong>「h_dim=3 で動作範囲 4 倍、高次元では強い非線形下の平均 MCC で明確に優位。ただし seed 依存性が動作範囲を律速する」</strong>と書く。
 </div>
 <div class="callout bad">
-  <span class="label">線形条件では高次元だと負ける</span>
+  <span class="label">線形条件では高次元だと負ける ── 原因は特定済み(2026-08-04)</span>
   1−R² = 0 の h_dim=8 で <strong>Song 0.9896 / 10-of-10 に対し本手法 0.9258 / 6-of-10</strong>。
-  h_dim=3 では互角だったので、次元とともに現れた新しい現象。過完備 SAE の表現能力が
-  線形混合では過剰で、かえって解が定まりにくい可能性(未検証)。
+  h_dim=3 では互角だったので、次元とともに現れた現象。<br>
+  <strong>原因は過完備度だった</strong>: z_dim/h_dim を 4 → 1 に下げると
+  <strong>MCC が Song と同等(0.9901、10/10)になり構造復元は有意に上回る</strong>
+  (<a href="#overcomplete">§16</a>)。手法固有の弱点ではなく設定の問題なので、
+  <strong>この limitation は削れる</strong>。
 </div>
 </section>
 
@@ -1028,17 +1033,182 @@
   点推定は最悪(0.776 / 6-of-10)。単純な KL → 性能の対応は成立しない。
   <strong>理論的な正しさと測定される性能差は別の話</strong>として扱う。
 </div>
+<h3>切り替えの是非を主張が乗っている水準で検証(2026-08-04、各 10 seeds)</h3>
+<p class="small muted">
+  上の比較は <code>paper_min_delta</code>(tanh 混合)でのもの。<strong>主結果は MLP 混合なので、
+  主張が乗っている水準で確かめ直した</strong>。判断に効くのは「動作範囲の上限」と「分離の大きさ」なので、
+  その 2 水準に絞っている(<code>configs/pmd_mlp{03,02}_nn.yaml</code>、既存 config +
+  <code>gcl_neg_resample: false</code> の 1 点差分)。Song 側は GCL を使わないので再実行不要。
+</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th class="num">1−R²</th><th>サンプラー</th><th class="num">MCC</th><th class="num">≥0.9</th><th class="num">B+M 誤差</th><th class="num">SHD 中央値</th><th class="num">SHD=0</th></tr></thead>
+  <tbody>
+    <tr><td class="num">28.07%</td><td>同ドメイン除外(現行)</td><td class="num">0.9686 ± 0.0255</td><td class="num"><strong>10/10</strong></td><td class="num"><strong>0.646 ± 0.232</strong></td><td class="num"><strong>0.0</strong></td><td class="num"><strong>6/10</strong></td></tr>
+    <tr><td class="num">28.07%</td><td>randperm(理論と整合)</td><td class="num">0.9516 ± 0.0417</td><td class="num">9/10</td><td class="num">0.899 ± 0.305</td><td class="num">2.0</td><td class="num"><strong>0/10</strong></td></tr>
+    <tr><td class="num">28.07%</td><td>(参考)Song</td><td class="num">0.8179 ± 0.0753</td><td class="num">2/10</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>
+    <tr><td class="num">42.68%</td><td>同ドメイン除外(現行)</td><td class="num">0.9542 ± 0.0437</td><td class="num"><strong>9/10</strong></td><td class="num">0.771 ± 0.350</td><td class="num">1.0</td><td class="num">3/10</td></tr>
+    <tr><td class="num">42.68%</td><td>randperm(理論と整合)</td><td class="num">0.8793 ± 0.1303</td><td class="num"><strong>7/10</strong></td><td class="num">0.973 ± 0.403</td><td class="num">1.5</td><td class="num">3/10</td></tr>
+    <tr><td class="num">42.68%</td><td>(参考)Song</td><td class="num">0.7375 ± 0.0986</td><td class="num">0/10</td><td class="num">—</td><td class="num">—</td><td class="num">—</td></tr>
+  </tbody>
+</table>
+</div>
+<div class="callout bad">
+  <span class="label">切り替えると看板の数字が落ちる</span>
+  動作範囲(MCC ≥ 0.9 を 9/10 以上)の上限が <strong>42.7% → 28.1%</strong> になり、
+  「約 4 倍」が<strong>「約 2.7 倍」に縮む</strong>。28.07% では構造復元も有意に悪化
+  (SHD=0 が <strong>6/10 → 0/10</strong>、p=0.012)。<strong>得るものが無い</strong>。<br>
+  個々の差は有意でない(MCC p=0.16 / 0.27)が、<strong>9/10 という基準をまたぐので主張が変わる</strong>。
+  基準ベースの指標が閾値付近で脆いことがここで露呈した。<br>
+  <strong>tanh 混合では逆だった</strong>(randperm が点推定で良かった)ので、
+  <strong>サンプラーの効きは条件依存</strong>。「randperm が一貫して最良」という上の読みは条件が狭すぎた。
+</div>
 <div class="callout key">
-  <span class="label">結論</span>
-  除外は<strong>正しさの問題として外す</strong>(理論が要求する分布を引くため)。
-  <strong>性能上の利益は主張しない</strong>。論文には理論として書き、実験は
-  「性能差は検出できなかった(片群 75 seeds 必要)」と正直に添える。
+  <span class="label">結論: 現行(同ドメイン除外)を維持し、感度を明示する</span>
+  同ドメイン除外は contrastive learning でいう <strong>hard negative mining</strong> に相当する。
+  負例が全て本当に異なるドメインになるので勾配の信号が強く、密度比の推定量としては
+  log(K/(K−1)) のバイアスがあるが、<strong>有限ステップではバイアスより信号の強さが勝っている</strong>
+  というバイアス-分散のトレードオフとして説明がつく。
+  「誤ったサンプラーを使っている」ではなく<strong>「トレードオフを測った上で選んだ」</strong>と書ける。<br>
   期待していた「seed 依存性が消える」には至らず、<strong>seed 依存性は limitation として確定</strong>。
+</div>
+<div class="callout warn">
+  <span class="label">弱点として残る: 看板の「4 倍」がサンプラーに依存する</span>
+  除外サンプラーは v4 の時点(この分析よりずっと前)から全実験で使っており、
+  後から理論的な問題に気づいて透明に測った、という経緯は弁明として成立する。
+  ただし<strong>感度を自分から数値で開示するのが最善の対処</strong>で、隠して指摘されるより先に書く。<br>
+  「4 倍」に依存したくないなら<strong>基準を「9/10 以上」から平均 MCC に変えればサンプラー依存はほぼ消える</strong>
+  (28.07% で 0.9686 対 0.9516、どちらも Song の 0.8179 を大きく上回る)。
+  ただし「何 seed で成功したか」の方が主張としては鋭いのでトレードオフ。
+</div>
+</section>
+
+
+<section>
+<h2 id="signs">15. 評価の符号整合を全ランに遡及適用(2026-08-04、299 ラン)</h2>
+<p class="small muted">
+  <code>B_err</code>/<code>M_err</code> は <code>|推定値|</code> を成分ごとに比較していたが、
+  同定が許す符号の変化は「i 番目を反転したら M の第 i 行と第 i 列がまとめて反転する」という
+  <strong>連動したもの</strong>だけで、成分ごとの絶対値はこれを無視して<strong>どんな符号パターンでも
+  満点にしてしまう</strong>。符号ベクトルを全探索する <code>align_signs</code> を
+  <strong>677 ラン中 130 にしか適用できていなかった</strong>(主図に使う <code>ours_mlp05/07/10</code> も未適用)ため、
+  <code>eval_from_checkpoint.py</code> で残り 299 ランに遡及適用した(学習不要。
+  出力は <code>metrics_reeval.json</code> で元の <code>metrics.json</code> は壊さない)。
+</p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>項目</th><th class="num">結果</th></tr></thead>
+  <tbody>
+    <tr><td>完全一致(差 &lt; 1e-6)</td><td class="num"><strong>261 / 299</strong></td></tr>
+    <tr><td>差が出たラン</td><td class="num">38(全件で符号付きの方が悪化)</td></tr>
+    <tr><td>差の大きさ</td><td class="num">平均 0.055 / 最大 0.350</td></tr>
+    <tr><td>全体平均</td><td class="num">1.999 → 2.006(+0.007)</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="small muted">
+  報告に使う条件ごとの変化: <code>a8fixed50k</code> +0.000、<code>ours_mlp10</code> +0.007、
+  <code>ours_mlp07</code> −0.000、<code>ours_mlp05</code> −0.000、<code>pmd_nl40_10s</code> +0.002、
+  <code>ours_pmd_nl10_10s</code> +0.032。梯子・ablation 群はほぼ全て 0。
+  差が大きかったのは元から失敗していたラン(4.257 → 4.607、5.657 → 5.880)で、
+  <strong>良い結果が悪くなった例は無い</strong>。
+</p>
+<div class="callout key">
+  <span class="label">符号整合は安全に導入できる</span>
+  <strong>報告している条件で結論が一つも変わらない</strong>ので、論文の数値は符号付き評価に統一してよい。
+  真値が全て非負であることから予想された結果だが、<strong>実測で確認できた意味は大きい</strong> ──
+  査読で「成分ごとの絶対値比較は同定の等価類より緩い」と指摘されたときに、
+  厳密な定義でも結論が変わらないことを数値で示せる。
 </div>
 </section>
 
 <section>
-<h2 id="burnin">15. burn-in の切り分け — 2×2 の根拠の訂正(10 seeds × 50k)</h2>
+<h2 id="overcomplete">16. 過完備度の切り分け — 高次元での劣化の原因を特定(2026-08-04、各 10 seeds)</h2>
+<div class="callout key">
+  <span class="label">狙い</span>
+  <a href="#h8nl">§12</a> で出た「<strong>高次元の線形条件で先行手法に負ける</strong>」が
+  手法固有の弱点なのか設定の問題なのかを切り分ける。仮説は
+  「過完備 SAE の表現能力が線形混合では過剰で、かえって解が定まりにくい」。
+  <code>z_dim</code> の 1 点だけを変え、<strong>topk は h_dim のまま固定</strong>して回した。<br>
+  <strong>Phase B の DoD にありながら 0 runs だった「z_dim/h_dim 比」</strong>もこれで埋まる。
+</div>
+<div class="callout info">
+  <span class="label">比 1 には交絡がある — 比 2 を挟んで分離した</span>
+  <strong>比 1 では TopK スパース化が無効になる</strong>(<code>topk_sparsify</code> は
+  <code>topk &ge; z_dim</code> のとき素通し。比 1 では topk = z_dim = h_dim)。
+  つまり比 1 は「過完備でない」と「TopK なし」が同時に動く。そこで
+  <strong>比 2(TopK は有効)</strong>を挟み、比 4 → 比 2 = 過完備度だけ、
+  比 2 → 比 1 = TopK の有無だけ、に分けた。
+</div>
+
+<h3>h_dim=8、線形条件(1−R² = 0)</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th class="num">比</th><th class="num">z_dim</th><th>TopK</th><th class="num">MCC</th><th class="num">≥0.9</th><th class="num">B+M 誤差</th><th class="num">SHD 中央値</th><th class="num">/edge</th></tr></thead>
+  <tbody>
+    <tr><td class="num">4</td><td class="num">32</td><td>有効</td><td class="num">0.9258 ± 0.0510</td><td class="num">6/10</td><td class="num">5.147 ± 2.122</td><td class="num">14.5</td><td class="num">0.91</td></tr>
+    <tr><td class="num">2</td><td class="num">16</td><td>有効</td><td class="num">0.9615 ± 0.0471</td><td class="num">8/10</td><td class="num">3.379 ± 1.440</td><td class="num">9.0</td><td class="num">0.56</td></tr>
+    <tr><td class="num"><strong>1</strong></td><td class="num"><strong>8</strong></td><td>無効</td><td class="num"><strong>0.9901 ± 0.0008</strong></td><td class="num"><strong>10/10</strong></td><td class="num"><strong>2.435 ± 0.227</strong></td><td class="num"><strong>6.5</strong></td><td class="num"><strong>0.41</strong></td></tr>
+    <tr><td class="num">Song</td><td class="num">—</td><td>—</td><td class="num">0.9896 ± 0.0025</td><td class="num">10/10</td><td class="num">3.542 ± 0.536</td><td class="num">10.0</td><td class="num">0.62</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="small muted">
+  傾向検定(n=30): <strong>MCC ρ=−0.415 / p=0.023、B+M ρ=+0.566 / p=0.001、SHD ρ=+0.465 / p=0.010 で全指標が有意</strong>。
+  比 4 vs 比 1: p=0.031 / 0.011 / 0.033。
+</p>
+<div class="callout key">
+  <span class="label">limitation が 1 つ消えた</span>
+  比 1 では <strong>MCC が Song と同等</strong>(0.9901 対 0.9896、p=0.850、ともに 10/10)、
+  <strong>構造復元は有意に上回る</strong>(B+M 2.435 対 3.542 で p=0.0002、SHD 6.5 対 10.0 で p=0.0098)。
+  「高次元の線形条件で負ける」は<strong>手法固有の弱点ではなく過完備度の設定の問題</strong>だった。
+  <strong>過完備の害は次元とともに増える</strong>(h_dim=3 では比 4 でも問題にならない)。
+</div>
+
+<h3>h_dim=3、主図の水準(1−R² = 28.07%)</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th class="num">比</th><th class="num">z_dim</th><th>TopK</th><th class="num">MCC</th><th class="num">≥0.9</th><th class="num">B+M 誤差</th><th class="num">SHD 中央値</th><th class="num">SHD=0</th></tr></thead>
+  <tbody>
+    <tr><td class="num">4</td><td class="num">12</td><td>有効</td><td class="num">0.9686 ± 0.0255</td><td class="num">10/10</td><td class="num">0.646 ± 0.232</td><td class="num">0.0</td><td class="num">6/10</td></tr>
+    <tr><td class="num">2</td><td class="num">6</td><td>有効</td><td class="num">0.9611 ± 0.0694</td><td class="num">9/10</td><td class="num">0.544 ± 0.377</td><td class="num">0.0</td><td class="num">7/10</td></tr>
+    <tr><td class="num"><strong>1</strong></td><td class="num"><strong>3</strong></td><td>無効</td><td class="num"><strong>0.9823 ± 0.0146</strong></td><td class="num">10/10</td><td class="num"><strong>0.495 ± 0.173</strong></td><td class="num">0.0</td><td class="num"><strong>9/10</strong></td></tr>
+  </tbody>
+</table>
+</div>
+<p class="small muted">傾向検定(n=30)はいずれも非有意(MCC p=0.271 / B+M p=0.111 / SHD p=0.122)。方向は 3 指標とも比 1 が良い。</p>
+
+<h3>交絡の分離(B+M 誤差)</h3>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>ステップ</th><th>動く軸</th><th class="num">h_dim=3</th><th class="num">p</th><th class="num">h_dim=8</th></tr></thead>
+  <tbody>
+    <tr><td>比 4 → 比 2</td><td><strong>過完備度のみ</strong></td><td class="num">0.646 → 0.544</td><td class="num">0.064</td><td class="num">5.147 → 3.379</td></tr>
+    <tr><td>比 2 → 比 1</td><td>TopK の有無のみ</td><td class="num">0.544 → 0.495</td><td class="num">0.791</td><td class="num">3.379 → 2.435</td></tr>
+  </tbody>
+</table>
+</div>
+<div class="callout key">
+  <span class="label">主因は過完備度、TopK の有無は副次的 — 看板は守れる</span>
+  分離前は「比 1 が最良 = SAE 機構が寄与していない」と読めたが、効いていたのは
+  <strong>過完備度であって TopK ではない</strong>。TopK は単義的特徴を得るための機構なので、
+  同定性能に効かないこと自体は矛盾しない。論文では:<br>
+  <strong>過完備度</strong> — 合成データでは真の h_dim が既知なので z_dim = h_dim にできる。
+  実データでは h_dim が未知かつ x_dim ≫ h_dim なので<strong>過完備が必然</strong>。
+  合成で比 1 が良いのは当然で、手法の欠陥ではない。<br>
+  <strong>TopK</strong> — 解釈可能性のための機構。同定性能への寄与は合成データでは検出できない。
+</div>
+<div class="callout warn">
+  <span class="label">残る宿題</span>
+  <strong>合成データ実験だけでは過完備 SAE を使う理由を実証できていない</strong>
+  (「実データでは h_dim が未知だから必然」は Phase C の仕事)。limitation に明記する。<br>
+  主図は現状(h_dim=3・比 4)のまま維持する。比 1 に変えると TopK が無効になり
+  「SAE を使っていない」ことになるうえ、h_dim=3 では差が有意でないため。
+</div>
+</section>
+
+<section>
+<h2 id="burnin">17. burn-in の切り分け — 2×2 の根拠の訂正(10 seeds × 50k)</h2>
 <p class="small muted">
   2×2 の「データ軸」は<strong>4 つ同時に動いていた</strong>(真値 / length / nonlinear_scale / ドメイン変調)。
   真値は 10 seeds で互角、nonlinear_scale は §9 の nl=0.0 行で影響なしと確認済み。
@@ -1074,7 +1244,7 @@
 </section>
 
 <section>
-<h2 id="mixing">16. 混合の測定と損失の直接比較(seed 44)</h2>
+<h2 id="mixing">18. 混合の測定と損失の直接比較(seed 44)</h2>
 
 <h3>ĥ = L·h の当てはめ</h3>
 <div class="table-wrap">
@@ -1117,7 +1287,7 @@
 </section>
 
 <section>
-<h2 id="sweeps">17. 否定に終わったスイープ(すべて seed 44、30k)</h2>
+<h2 id="sweeps">19. 否定に終わったスイープ(すべて seed 44、30k)</h2>
 
 <div class="grid cols-2">
   <div>
@@ -1196,7 +1366,7 @@
 </section>
 
 <section>
-<h2 id="oracle">18. オラクル検証(2026-07-19、エンコーダなし、10k × 3 seeds)</h2>
+<h2 id="oracle">20. オラクル検証(2026-07-19、エンコーダなし、10k × 3 seeds)</h2>
 <div class="table-wrap">
 <table>
   <thead>

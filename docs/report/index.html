@@ -187,6 +187,22 @@
     この結果はむしろ比較の妥当性を支持する(<a href="results.html#structcmp">数値結果 §11</a>)。
   </div>
 
+  <div class="callout key">
+    <span class="label">limitation が 1 つ消えた — 高次元での劣化は過完備度が原因(2026-08-04)</span>
+    「高次元の線形条件で先行手法に負ける」(h_dim=8 で 0.9258 / 6-of-10 対 0.9896 / 10-of-10)を
+    <code>z_dim</code> の 1 点だけ変えて切り分けたところ、<strong>過完備度 z_dim/h_dim を
+    4 → 2 → 1 と下げると全指標が単調に改善し、傾向検定も全指標で有意</strong>
+    (MCC p=0.023 / B+M p=0.001 / SHD p=0.010)。比 1 では
+    <strong>MCC が先行手法と同等</strong>(0.9901 対 0.9896、p=0.850、ともに 10/10)、
+    <strong>構造復元は有意に上回る</strong>(p=0.0002 / 0.0098)。
+    <strong>手法固有の弱点ではなく設定の問題</strong>だった
+    (<a href="results.html#overcomplete">数値結果 §16</a>)。<br>
+    交絡(比 1 では TopK も無効になる)は比 2 を挟んで分離済みで、
+    <strong>主因は過完備度、TopK の有無は副次的</strong>。過完備は実データ
+    (h_dim 未知・x_dim ≫ h_dim)のための機構で、合成データで不要なのは当然 ── という整理で
+    看板は守れる。ただし<strong>それを示すのは Phase C の仕事</strong>。
+  </div>
+
   <div class="callout warn">
     <span class="label">GCL の負例サンプリング — v4 の「修正」は理論的に逆だった(2026-08-04)</span>
     GCL は正例 p(ε,u) と負例 p(ε)p(u) を判別するので、<strong>負例の u は ε と独立に周辺分布から

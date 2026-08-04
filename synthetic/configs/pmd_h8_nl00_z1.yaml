@@ -1,0 +1,44 @@
+# 高次元の線形条件で先行手法に負ける理由の切り分け: 過完備度を 1(= 過完備でない)にする。
+#
+# 2026-08-02 の h_dim=8 の実験で、**線形条件(1-R^2 = 0)だけ Song が本手法を上回った**
+# (0.9896 / 10-of-10 対 0.9258 / 6-of-10)。h_dim=3 では互角だったので次元とともに現れた現象。
+# 仮説: **過完備 SAE の表現能力が線形混合では過剰で、かえって解が定まりにくい**。
+# pmd_h8_nl00.yaml との差分は z_dim の 1 点のみ(32 -> 8、topk は h_dim=8 のまま)。
+# これで Song と同じ「過完備でない」設定になり、比 4 → 2 → 1 の 3 点が揃う。
+#
+# 比 2 では全指標が改善したが有意ではなかった(MCC 0.9258 -> 0.9615、SHD/edge 0.91 -> 0.56、
+# いずれも p > 0.1)。**3 点が単調に改善するなら有意性検定に頼らず傾向として主張できる**。
+# 逆に比 1 で悪化するなら「最適な過完備度がある」という別の話になり、z_dim 比の知見として使う。
+
+x_dim: 8
+h_dim: 8
+z_dim: 8
+topk: 8
+
+mixing_mode: mlp
+mlp_slope: 1.0
+nonlinear_scale: 0.0   # mlp モードでは未使用(明示のため 0)
+
+length: 5
+domain_param_mode: scaleonly
+true_matrix_variant: a8_fixed
+domain_mu_range: 0.0
+domain_scale_low: 0.6
+domain_scale_high: 1.4
+h0_scale: 1.0
+num_domains: 12
+
+gcl_score_form: k1
+
+warmup_start:
+  gcl: 0
+warmup_end:
+  gcl: 0
+
+target_coeffs:
+  anchor_M: 0.0
+  anchor_B: 0.0
+  M_sparsity: 1.0e-3
+  B_sparsity: 1.0e-3
+
+fix_version: pmd_h8_nl00_z1

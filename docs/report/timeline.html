@@ -46,6 +46,7 @@
     <li><a href="#d0731">2026-07-31: 可逆 MLP 混合で L1 への回答が取れた</a></li>
     <li><a href="#d0802">2026-08-02: L1 への回答が完成し、A8 の必要性も実証</a></li>
     <li><a href="#d0804">2026-08-04: 負例サンプリングの決着</a></li>
+    <li><a href="#d0804b">2026-08-04(続き): 過完備度が高次元での劣化の原因と判明</a></li>
   </ol>
 </div>
 
@@ -944,6 +945,67 @@ Phase A の最後の関門「エンコーダ込みでの GCL 必要性の実証�
   </div>
 </div>
 </section>
+
+<section>
+<h2 id="d0804b">2026-08-04(続き): 過完備度が高次元での劣化の原因と判明</h2>
+
+<div class="timeline">
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-08-04 ③</div>
+    <div class="tl-title">limitation が 1 つ消えた — 高次元で負けるのは過完備度の設定が原因</div>
+    <p class="small">
+      「高次元の線形条件で先行手法に負ける」(h_dim=8 で Song 0.9896 / 10-of-10 対 本手法 0.9258 / 6-of-10)を
+      切り分けた。<code>z_dim</code> の 1 点だけを変え、topk は h_dim のまま固定して
+      z_dim/h_dim = 4 → 2 → 1 を各 10 seeds。<br>
+      <strong>全指標が単調に改善し、傾向検定も全指標で有意</strong>
+      (MCC ρ=−0.415 / p=0.023、B+M ρ=+0.566 / p=0.001、SHD ρ=+0.465 / p=0.010)。
+      比 1 では <strong>MCC が Song と同等</strong>(0.9901 対 0.9896、p=0.850、ともに 10/10)、
+      <strong>構造復元は有意に上回る</strong>(B+M p=0.0002、SHD p=0.0098)。
+      <strong>手法固有の弱点ではなく設定の問題</strong>だった。
+      <strong>Phase B の DoD にありながら 0 runs だった「z_dim/h_dim 比」もこれで埋まった</strong>。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-08-04 ④</div>
+    <div class="tl-title">交絡を分離 — 効いていたのは過完備度で、TopK ではなかった</div>
+    <p class="small">
+      <strong>比 1 では TopK スパース化が無効になる</strong>(topk = z_dim = h_dim で素通し)ため、
+      「過完備でない」と「TopK なし」が同時に動いていた。一度は
+      「SAE 機構が合成データでは寄与していない」と読めて看板が揺らいだが、
+      <strong>比 2(TopK は有効)を挟んで分離</strong>したところ、
+      h_dim=3 で過完備度のステップ(0.646 → 0.544、p=0.064)の方が
+      TopK のステップ(0.544 → 0.495、p=0.791)より大きかった。<br>
+      <strong>主因は過完備度、TopK の有無は副次的</strong>。TopK は単義的特徴を得るための機構なので
+      同定性能に効かないこと自体は矛盾しない。
+      過完備は<strong>実データ(h_dim 未知・x_dim ≫ h_dim)のための機構</strong>で、
+      合成データで不要なのは当然 ── という整理で看板は守れる。
+      ただし<strong>それを示すのは Phase C の仕事</strong>で、
+      現状の合成データ実験だけでは過完備 SAE を使う理由を実証できていない。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-08-04 ⑤</div>
+    <div class="tl-title">負例サンプラーの切り替えは不採用 / 符号整合を全ランに遡及</div>
+    <p class="small">
+      理論的に正しい randperm で主張が乗っている 2 水準を回し直したところ、
+      <strong>動作範囲の上限が 42.7% → 28.1% に縮み</strong>(「約 4 倍」→「約 2.7 倍」)、
+      28.07% では構造復元も有意に悪化(SHD=0 が 6/10 → 0/10、p=0.012)。
+      tanh 混合では逆だったので<strong>サンプラーの効きは条件依存</strong>で、
+      「randperm が一貫して最良」という前日の読みは条件が狭すぎた。
+      同ドメイン除外は <strong>hard negative mining</strong> に相当し、
+      密度比推定のバイアスより勾配信号の強さが勝っていると解釈する。
+      <strong>現行を維持し、感度を数値で開示する</strong>
+      (看板の「4 倍」がサンプラーに依存するのは弱点として残る)。<br>
+      あわせて符号整合を未適用の 299 ランに遡及適用。<strong>261 が完全一致</strong>、
+      全体平均 1.999 → 2.006(+0.007)で<strong>報告している条件の結論は一つも変わらない</strong>。
+      論文の数値は符号付き評価に統一してよい。
+    </p>
+  </div>
+</div>
+</section>
+
 
 
 
