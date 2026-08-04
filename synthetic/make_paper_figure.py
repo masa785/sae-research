@@ -58,7 +58,15 @@ def _panel(ax, mat, title, vmin=0.0, vmax=1.0, labels=None):
     return im
 
 
-def build_figure(run_dir, use_lingam=False, out_dir=None, eval_seed=12345):
+def estimate_matrices(run_dir, use_lingam=False, eval_seed=12345):
+    """チェックポイントから (真値, 置換+符号整合した推定値, 指標) を作る。
+
+    `make_paper_figure` と `make_compare_figure` の共通部分。評価規約は現行に揃える:
+    置換は MCC ベース、符号は `align_signs`(等価類の範囲だけ)、SHD は絶対値で判定。
+
+    Returns: dict(B, M, B_c, M_c, cc, cc_true, mcc, shd, b_err, m_err,
+                  b_err_abs, m_err_abs, signs, h_dim)
+    """
     ckpt = torch.load(os.path.join(run_dir, "model.pt"), map_location="cpu", weights_only=False)
     cfg = GCLSAEConfig.from_dict(ckpt["config"])
     B, M, A, U, domain_mu, domain_scale, A2 = rebuild_ground_truth(cfg)
@@ -123,6 +131,21 @@ def build_figure(run_dir, use_lingam=False, out_dir=None, eval_seed=12345):
     # h_0 が独立なため、同じ図でも非対角がほぼ 0 になる。
     h_flat = H_true.reshape(-1, h_dim)
     cc_true = np.abs(np.corrcoef(h_flat.T))
+
+    return {"B": B, "M": M, "B_c": B_c, "M_c": M_c, "cc": cc, "cc_true": cc_true,
+            "mcc": mcc, "shd": shd, "b_err": b_err, "m_err": m_err,
+            "b_err_abs": b_err_abs, "m_err_abs": m_err_abs,
+            "signs": signed["signs"], "h_dim": h_dim}
+
+
+def build_figure(run_dir, use_lingam=False, out_dir=None, eval_seed=12345):
+    est = estimate_matrices(run_dir, use_lingam=use_lingam, eval_seed=eval_seed)
+    B, M, B_c, M_c = est["B"], est["M"], est["B_c"], est["M_c"]
+    cc, cc_true, mcc, shd = est["cc"], est["cc_true"], est["mcc"], est["shd"]
+    b_err, m_err = est["b_err"], est["m_err"]
+    b_err_abs, m_err_abs = est["b_err_abs"], est["m_err_abs"]
+    signed = {"signs": est["signs"]}
+    h_dim = est["h_dim"]
 
     fig, axes = plt.subplots(1, 6, figsize=(20, 3.4))
     _panel(axes[0], B, "(a) Ground Truth $B$")
