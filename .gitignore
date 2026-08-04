@@ -25,7 +25,12 @@ outputs/
 # VSCode
 .vscode/
 
-# 論文PDF(著作権のある配布物のためgit管理外)
-docs/papers/
+# 論文PDF(著作権のある配布物のためgit管理外)。
+# 自前の理論文書(*.md)は改訂履歴を追える必要があるので管理対象に戻す。
+docs/papers/*
+!docs/papers/*.md
+!docs/papers/archive/
+docs/papers/archive/*
+!docs/papers/archive/*.md
 # Claude Code の作業用ワークツリー
 .claude/worktrees/
