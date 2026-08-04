@@ -951,41 +951,91 @@
 </div>
 <div class="table-wrap">
 <table>
+  <caption>CPU、batch=1024、参照線も 1024 本(2026-08-04 の公平版で測り直し)。1 条件 1 プロセス・30 steps の中央値。</caption>
   <thead><tr><th class="num">d</th><th class="num">ours ms/step</th><th class="num">song ms/step</th><th class="num">Jacobian のみ ms/step</th><th class="num">ours MB</th><th class="num">song MB</th><th class="num">Jacobian のみ MB</th></tr></thead>
   <tbody>
-    <tr><td class="num">4</td><td class="num">2.83</td><td class="num">0.25</td><td class="num">2.28</td><td class="num">98.7</td><td class="num">92.7</td><td class="num">105.3</td></tr>
-    <tr><td class="num">8</td><td class="num">3.11</td><td class="num">0.24</td><td class="num">4.70</td><td class="num">99.6</td><td class="num">92.8</td><td class="num">115.3</td></tr>
-    <tr><td class="num">16</td><td class="num">3.59</td><td class="num">0.27</td><td class="num">10.03</td><td class="num">101.3</td><td class="num">95.0</td><td class="num">147.6</td></tr>
-    <tr><td class="num">32</td><td class="num">4.24</td><td class="num">0.47</td><td class="num">21.00</td><td class="num">104.6</td><td class="num">95.9</td><td class="num">220.2</td></tr>
-    <tr><td class="num">64</td><td class="num">5.64</td><td class="num">0.82</td><td class="num">43.78</td><td class="num">117.2</td><td class="num">93.7</td><td class="num">351.1</td></tr>
-    <tr><td class="num">128</td><td class="num">9.21</td><td class="num">1.96</td><td class="num">95.10</td><td class="num">125.0</td><td class="num">103.4</td><td class="num">804.7</td></tr>
-    <tr><td class="num">256</td><td class="num"><strong>16.32</strong></td><td class="num"><strong>7.18</strong></td><td class="num"><strong>263.31</strong></td><td class="num"><strong>166.1</strong></td><td class="num"><strong>123.0</strong></td><td class="num"><strong>2588.0</strong></td></tr>
+    <tr><td class="num">4</td><td class="num">2.80</td><td class="num">0.23</td><td class="num">0.67</td><td class="num">100.3</td><td class="num">91.5</td><td class="num">98.5</td></tr>
+    <tr><td class="num">8</td><td class="num">3.09</td><td class="num">0.24</td><td class="num">0.89</td><td class="num">101.4</td><td class="num">91.6</td><td class="num">105.2</td></tr>
+    <tr><td class="num">16</td><td class="num">3.48</td><td class="num">0.26</td><td class="num">1.13</td><td class="num">102.6</td><td class="num">91.6</td><td class="num">118.7</td></tr>
+    <tr><td class="num">32</td><td class="num">4.13</td><td class="num">0.45</td><td class="num">2.14</td><td class="num">106.1</td><td class="num">92.2</td><td class="num">149.6</td></tr>
+    <tr><td class="num">64</td><td class="num">5.48</td><td class="num">0.80</td><td class="num">4.67</td><td class="num">114.4</td><td class="num">96.5</td><td class="num">223.2</td></tr>
+    <tr><td class="num">128</td><td class="num">9.02</td><td class="num">1.92</td><td class="num">10.25</td><td class="num">128.1</td><td class="num">99.0</td><td class="num">415.9</td></tr>
+    <tr><td class="num">256</td><td class="num"><strong>16.11</strong></td><td class="num"><strong>7.01</strong></td><td class="num"><strong>28.25</strong></td><td class="num"><strong>164.8</strong></td><td class="num"><strong>117.1</strong></td><td class="num"><strong>1002.3</strong></td></tr>
   </tbody>
 </table>
+</div>
+<div class="callout warn">
+  <span class="label">自己訂正(2026-08-04)— 参照線が不公平だった</span>
+  2026-08-02 版の Jacobian 列は <code>torch.autograd.functional.jacobian</code> をバッチ全体に適用しており、
+  <strong>サンプル間の交差ブロック(恒等的にゼロ)まで確保する</strong>実装だった。非線形 CRL が実際に要るのは
+  各サンプルの ∂x/∂h だけなので、これはメモリを本数倍だけ過大に見積もる。さらに
+  <strong>参照線だけ 64 本、ours/song はバッチ 1024</strong> という逆向きの不公平も同時にあり、
+  旧「メモリ 15.6 倍」は<strong>両者が偶然打ち消し合った数字</strong>だった。
+  上の表は <code>vmap(jacrev(·))</code> による per-sample 版で、本数を学習と揃えて測り直したもの。
+  <strong>数値は下がったが順序は変わらず、主張は保たれる</strong>。
 </div>
 <figure>
   <img src="../../results/figures/fig_cost.png" alt="次元に対する 1 ステップの時間とピークメモリ" style="max-width:100%;height:auto;">
   <figcaption class="small muted">
-    <code>make_cost_figure.py</code> が <code>results/figures/cost_scaling.json</code> から生成。
+    <code>make_cost_figure.py</code> が <code>results/figures/cost_scaling_fairjac_cpu.json</code> から生成。
     両対数。jacobian は本手法にも Song にも存在しない項で、
-    <strong>線形化しなければ払っていたはずのコストの参照線</strong>。
+    <strong>線形化しなければ払っていたはずのコストの参照線</strong>(per-sample・バッチ一致)。
   </figcaption>
 </figure>
 <div class="callout key">
   <span class="label">非線形化の代償を払っていない</span>
-  d=256 で <strong>時間 ours/song = 2.27 倍</strong>。d=4 では 11 倍だったので
+  d=256 で <strong>時間 ours/song = 2.30 倍</strong>。d=4 では 12.2 倍だったので
   <strong>次元が上がるほど差は縮む</strong>(非線形エンコーダはほぼ定数のオーバーヘッドで、
   次元が上がると行列演算側が支配的になるため)。一方 <strong>Jacobian だけで本手法の学習ステップ全体の
-  15.6 倍のメモリ</strong>(d=256 で 2588 MB 対 166 MB)を要し、増え方も d² に近い。
-  外挿すると d=1024 で数十 GB になり、Song の「1000 次元超は GPU に載らない」と整合する。
+  1.75 倍の時間・6.08 倍のメモリ</strong>(d=256)を要し、<strong>時間で交差するのは d=64〜128 の間</strong>。
   <strong>Song が線形化で得た利点を、非線形化しながら保っている</strong>。
 </div>
+
+<h3>13.1 バッチ方向 — Jacobian はバッチにも比例する</h3>
+<div class="table-wrap">
+<table>
+  <caption>d=32 固定。参照線の本数は各バッチに一致させている。naive は 2026-08-02 版の素朴実装(比較用)。</caption>
+  <thead><tr><th class="num">batch</th><th class="num">ours ms</th><th class="num">song ms</th><th class="num">Jacobian ms</th><th class="num">ours MB</th><th class="num">Jacobian MB</th><th class="num">naive ms / MB</th></tr></thead>
+  <tbody>
+    <tr><td class="num">128</td><td class="num">1.41</td><td class="num">0.27</td><td class="num">0.41</td><td class="num">95.2</td><td class="num">99.5</td><td class="num">81.2 / 601</td></tr>
+    <tr><td class="num">1024</td><td class="num">4.22</td><td class="num">0.46</td><td class="num">2.17</td><td class="num">105.9</td><td class="num">149.3</td><td class="num">24519 / 7508</td></tr>
+    <tr><td class="num">4096</td><td class="num"><strong>10.23</strong></td><td class="num"><strong>0.70</strong></td><td class="num"><strong>8.81</strong></td><td class="num"><strong>145.0</strong></td><td class="num"><strong>327.7</strong></td><td class="num">メモリ枯渇で強制終了</td></tr>
+  </tbody>
+</table>
+</div>
+<div class="callout key">
+  <span class="label">バッチ軸を見ないと見落とす</span>
+  バッチを 32 倍にすると、時間は <strong>ours 7.3 倍・song 2.6 倍に対し Jacobian は 21.4 倍</strong>(ほぼ線形)。
+  メモリ増分も ours +50 MB 対 Jacobian +228 MB。batch=4096 で <strong>Jacobian のみのメモリが本手法の学習ステップ全体の 2.26 倍</strong>(GPU では 8.18 倍)。
+  <strong>Jacobian は次元とバッチの両方に比例する</strong>ので、実データ規模ではこちらが主要因になる。
+</div>
+
+<h3>13.2 GPU(Apple MPS)でも結論は変わらない</h3>
+<div class="table-wrap">
+<table>
+  <caption>batch=1024、参照線も 1024 本。CUDA 機は未使用(<code>--device cuda</code> で同じコードパスが通る)。</caption>
+  <thead><tr><th class="num">d</th><th class="num">ours ms</th><th class="num">song ms</th><th class="num">ours/song</th><th class="num">Jacobian ms</th><th class="num">Jacobian MB</th></tr></thead>
+  <tbody>
+    <tr><td class="num">32</td><td class="num">8.98</td><td class="num">1.66</td><td class="num">5.41x</td><td class="num">2.34</td><td class="num">74.7</td></tr>
+    <tr><td class="num">256</td><td class="num"><strong>14.31</strong></td><td class="num"><strong>6.72</strong></td><td class="num"><strong>2.13x</strong></td><td class="num"><strong>31.62</strong></td><td class="num"><strong>1074.7</strong></td></tr>
+  </tbody>
+</table>
+</div>
+<figure>
+  <img src="../../results/figures/fig_cost_batch.png" alt="バッチサイズに対する 1 ステップの時間とメモリ(CPU / GPU)" style="max-width:100%;height:auto;">
+  <figcaption class="small muted">
+    <code>make_cost_batch_figure.py</code> が生成。上段 CPU / 下段 GPU(Apple MPS)、左が時間・右がメモリ。
+    破線は 2026-08-02 版の素朴実装で、OOM 地点を × で示している。
+  </figcaption>
+</figure>
 <div class="callout info">
-  <span class="label">前提</span>
-  CPU 実測(GPU では絶対値も比も変わる)。jacobian は「Jacobian 計算だけ」を切り出した参照線であって、
-  特定の既存手法を実装して測ったものではない。論文では
-  <strong>「Jacobian を必要とする定式化が払うコストの参照線」</strong>と明示する。
-  バッチ方向のスケーリングは未測定(Jacobian はバッチにも比例するので差はさらに開く可能性が高い)。
+  <span class="label">前提と限界</span>
+  ours/song の比は <strong>CPU 2.30 倍 / GPU 2.13 倍</strong>で、「Song は GPU の図だから土俵が違う」への回答になる。
+  ただし <strong>この規模では GPU にしても速くならない</strong>(d=32・batch=128 では MPS が CPU の 4.7 倍遅く、
+  カーネル起動と同期が支配的。GCL の負例リトライループがデータ依存の同期を起こしているのも一因)。
+  MPS のメモリはアロケータのキャッシュ込みの値なので<strong>桁の証拠として扱う</strong>(メモリの主張は CPU の RSS 増分を正とする)。
+  jacobian は「Jacobian の前値計算だけ」を切り出した参照線で、実際の非線形 CRL は log|det J| を損失に入れて
+  そこを逆伝播するため<strong>さらに重い(この線は下界)</strong>。特定手法の実装への置き換えは未実施。
 </div>
 </section>
 

@@ -1,12 +1,13 @@
 """計算量の図: 非線形化しても Jacobian のコストを払っていないことを示す。
 
-`measure_cost.py` が出す `results/figures/cost_scaling.json` を読んで
+`measure_cost.py` が出す `results/figures/cost_scaling_fairjac_cpu.json` を読んで
 (a) 1 ステップの時間、(b) メモリ増分 を次元に対して両対数で描く。
 
 先行研究の Limitation L1 は「bounded nonlinearity を**計算可能性を保ったまま**導入する」
 なので、非線形化しただけでなく計算量を壊していないことまで示して初めて答えになる。
 jacobian の曲線は本手法にも Song にも存在しない項で、「線形化しなければ払っていたはずの
-コスト」の参照線。
+コスト」の参照線。**サンプルごとの ∂x/∂h を学習と同じバッチ本数だけ求める公平版**で測る
+(2026-08-02 版は交差ブロックまで作る素朴実装 × 64 本固定で、両方向に不公平だった)。
 
 図中の文字列は ASCII のみ(matplotlib に CJK フォントが無い)。
 
@@ -44,12 +45,15 @@ def main():
     args = ap.parse_args()
 
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    path = args.json or os.path.join(root, "results", "figures", "cost_scaling.json")
+    path = args.json or os.path.join(root, "results", "figures", "cost_scaling_fairjac_cpu.json")
     with open(path) as f:
         rows = json.load(f)
 
     data = {}
     for r in rows:
+        if r.get("status", "ok") != "ok":      # OOM / エラーの条件は線に載せない
+            continue
+        r.setdefault("mem_mb", r["rss_delta_mb"])
         data.setdefault(r["method"], []).append(r)
     for v in data.values():
         v.sort(key=lambda r: r["d"])
@@ -69,7 +73,7 @@ def main():
         a.set_xlabel("Latent / observed dimension  d", fontsize=9.5, color=INK_SECONDARY)
 
     for key, panel, field, scale in [("time", ax, "sec_per_step", 1e3),
-                                     ("mem", ax2, "rss_delta_mb", 1.0)]:
+                                     ("mem", ax2, "mem_mb", 1.0)]:
         for name in ("jacobian", "song", "ours"):
             if name not in data:
                 continue
@@ -96,7 +100,7 @@ def main():
     # 一番効く一言を図に入れる: 最大次元での比。
     if {"ours", "jacobian"} <= data.keys():
         d = data["ours"][-1]["d"]
-        ratio = data["jacobian"][-1]["rss_delta_mb"] / data["ours"][-1]["rss_delta_mb"]
+        ratio = data["jacobian"][-1]["mem_mb"] / data["ours"][-1]["mem_mb"]
         ax2.text(0.03, 0.95, f"at d={d}: the Jacobian alone needs {ratio:.0f}x\n"
                  f"the memory of our whole training step",
                  transform=ax2.transAxes, ha="left", va="top", fontsize=9, color=INK)
@@ -115,7 +119,7 @@ def main():
         print(f"  時間 ours/song   = {data['ours'][-1]['sec_per_step'] / data['song'][-1]['sec_per_step']:.2f}x")
     if "jacobian" in data and "ours" in data:
         print(f"  時間 jacobian/ours = {data['jacobian'][-1]['sec_per_step'] / data['ours'][-1]['sec_per_step']:.2f}x")
-        print(f"  メモリ jacobian/ours = {data['jacobian'][-1]['rss_delta_mb'] / data['ours'][-1]['rss_delta_mb']:.2f}x")
+        print(f"  メモリ jacobian/ours = {data['jacobian'][-1]['mem_mb'] / data['ours'][-1]['mem_mb']:.2f}x")
 
 
 if __name__ == "__main__":

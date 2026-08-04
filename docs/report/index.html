@@ -87,9 +87,9 @@
     </div>
     <div class="card stat ok">
       <span class="label">非線形化の計算コスト(d=256)</span>
-      <span class="value">2.27 倍</span>
-      <span class="note">先行手法比。<strong>次元とともに縮む</strong>(d=4 では 11 倍)。
-        Jacobian はメモリ 15.6 倍</span>
+      <span class="value">2.30 倍</span>
+      <span class="note">先行手法比。<strong>次元とともに縮む</strong>(d=4 では 12.2 倍)。
+        Jacobian はメモリ 6.1 倍・時間 1.75 倍。GPU でも 2.13 倍で不変</span>
     </div>
   </div>
   <p class="small muted">
@@ -142,12 +142,15 @@
   </div>
 
   <div class="callout key">
-    <span class="label">L1 への回答が完成 — 計算量の代償も払っていない(2026-08-02)</span>
+    <span class="label">L1 への回答が完成 — 計算量の代償も払っていない(2026-08-02、08-04 に測り直し)</span>
     L1 の原文は「bounded nonlinearity を<strong>計算可能性を保ったまま</strong>導入する」であり、
     <strong>計算量の維持が条件に含まれている</strong>。次元 d ∈ {4…256} で実測したところ、
-    <strong>先行手法との 1 ステップの差は d=256 で 2.27 倍、しかも次元とともに縮む</strong>(d=4 では 11 倍)。
-    一方 <strong>Jacobian の計算だけで本手法の学習ステップ全体の 15.6 倍のメモリ</strong>
-    (2588 MB 対 166 MB)を要し、増え方も d² に近い。
+    <strong>先行手法との 1 ステップの差は d=256 で 2.30 倍、しかも次元とともに縮む</strong>(d=4 では 12.2 倍)。
+    一方 <strong>Jacobian の計算だけで本手法の学習ステップ全体の 1.75 倍の時間・6.08 倍のメモリ</strong>を要し、
+    <strong>バッチにも比例する</strong>(バッチ 32 倍で Jacobian 21.4 倍 対 本手法 7.3 倍)。
+    GPU(Apple MPS)でも先行手法比 2.13 倍で<strong>結論は変わらない</strong>。
+    なお 08-02 に報告した「メモリ 15.6 倍」は<strong>参照線の実装が不公平だったための過大値</strong>で、
+    公平版に差し替えた(順序は不変)。
     <strong>先行研究が線形化で得た利点を、非線形化しながら保っている</strong>
     (<a href="results.html#cost">数値結果 §13</a>)。
   </div>

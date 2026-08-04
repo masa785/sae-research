@@ -256,6 +256,13 @@
   再訪しないための記録。
 </p>
 <ul class="reject">
+  <li><span class="h">Jacobian の参照線は素朴に測っておけば十分</span> — <strong>2 つの不公平が入っていた</strong>。
+    バッチ全体に <code>torch.autograd.functional.jacobian</code> をかけるとサンプル間の交差ブロック
+    (恒等的にゼロ)まで確保するのでメモリを本数倍だけ過大に見積もり、一方で参照線だけ 64 本・
+    ours/song はバッチ 1024 という逆向きの過小評価も同時にあった。報告していた「メモリ 15.6 倍」は
+    <strong>両者が偶然打ち消し合った数字</strong>。per-sample 版(<code>vmap(jacrev(·))</code>)で本数を
+    揃えると <strong>6.08 倍</strong>で、順序は変わらないが数値は差し替えが必要だった(2026-08-04)。
+    <strong>自分に有利な向きの測定ミスは、比が「それらしく」見えるほど気づきにくい</strong>。</li>
   <li><span class="h">kl_div の縮小バイアス</span> — 係数スイープ(0.3 / 0.1 / 0.03 / 0.01)で
     現行の 0.1 が最良。上下どちらも悪化するため、この方向の対策は不要。</li>
   <li><span class="h">損失構成のどれか一つが犯人</span> — kl_div / notears / M,B_sparsity / z_sparsity を
