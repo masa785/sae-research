@@ -476,30 +476,60 @@
 </section>
 
 <section>
-<h2 id="scale">7. スケール実験: h_dim と nonlinear_scale(100k × 5 seeds)</h2>
+<h2 id="scale">7. スケール実験: h_dim と nonlinear_scale</h2>
+<h3>h_dim スケール — 現行の標準プロトコルで作り直し(2026-08-04、50k × 10 seeds)</h3>
+<p class="small muted">
+  旧版は <strong>100k × 5 seeds</strong> で、その後に確定した標準(<strong>ステップ数 50k</strong>・
+  <strong>seed ≥ 10</strong>)を 2 つとも満たしていなかった。100k は劣化する側の設定なので
+  <strong>スケールの弱さを過大に見せている可能性</strong>があり、作り直した。
+</p>
 <div class="table-wrap">
 <table>
-  <thead><tr><th class="num">h_dim</th><th class="num">MCC</th><th class="num">B_err+M_err</th><th class="num">SHD 中央値</th><th class="num">真のエッジ総数</th><th class="num">SHD/エッジ</th><th class="num">DoD(≤0.5)</th></tr></thead>
+  <thead><tr><th class="num">h_dim</th><th class="num">真のエッジ数</th><th class="num">MCC</th><th class="num">MCC≥0.9</th><th class="num">B_err+M_err</th><th class="num">SHD 中央値</th><th class="num">SHD/エッジ</th><th class="num">SHD=0</th></tr></thead>
   <tbody>
-    <tr><td class="num">3</td><td class="num">0.9936 ± 0.0089</td><td class="num">0.629 ± 0.474</td><td class="num">0</td>
-        <td class="num">6</td><td class="num"><strong>0.00</strong></td><td class="num">3/5</td></tr>
-    <tr><td class="num">5</td><td class="num">0.9839 ± 0.0237</td><td class="num">1.516 ± 0.820</td><td class="num">3</td>
-        <td class="num">10</td><td class="num">0.30</td><td class="num">0/5</td></tr>
-    <tr><td class="num">8</td><td class="num">0.9786 ± 0.0196</td><td class="num">2.698 ± 0.314</td><td class="num">8</td>
-        <td class="num">16</td><td class="num">0.50</td><td class="num">0/5</td></tr>
+    <tr><td class="num">3</td><td class="num">6</td><td class="num">0.9934 ± 0.0096</td><td class="num">10/10</td>
+        <td class="num"><strong>0.671 ± 0.489</strong></td><td class="num"><strong>0.0</strong></td><td class="num"><strong>0.00</strong></td><td class="num"><strong>7/10</strong></td></tr>
+    <tr><td class="num">5</td><td class="num">10</td><td class="num">0.9772 ± 0.0364</td><td class="num">9/10</td>
+        <td class="num">1.639 ± 1.035</td><td class="num">3.0</td><td class="num">0.30</td><td class="num">0/10</td></tr>
+    <tr><td class="num">8</td><td class="num">16</td><td class="num">0.9797 ± 0.0132</td><td class="num">10/10</td>
+        <td class="num">3.057 ± 1.019</td><td class="num">6.5</td><td class="num">0.41</td><td class="num">0/10</td></tr>
   </tbody>
   <caption>真値は a8_fixed の一般化(M = 下副対角チェーン、B = 対角持続 + シンク → 先頭)。
-    z_dim は h_dim の 4 倍、topk = h_dim。h_dim=8 は SV 条件のため num_domains=12。</caption>
+    z_dim は h_dim の 4 倍、topk = h_dim。h_dim=8 は SV 条件のため num_domains=12。
+    傾向検定(n=30)は全指標で有意: MCC ρ=−0.575(p=0.0009)、B+M ρ=+0.797(p&lt;0.0001)、
+    SHD/エッジ ρ=+0.545(p=0.0018)。</caption>
 </table>
+</div>
+<div class="callout info">
+  <span class="label">ステップ数はスケールの結論に影響しない</span>
+  100k × 5 seeds と 50k × 10 seeds はほぼ同値(h_dim=5 で B+M 1.516 → 1.639、p=0.953。
+  h_dim=8 で 2.698 → 3.057、p=0.594)。
+  <strong>「100k がスケールの弱さを過大に見せている」という懸念は否定された</strong>ので、
+  旧版の結論はそのまま保たれる。現行の標準で作り直しただけ。
 </div>
 <div class="callout warn">
   <span class="label">表現の同定は次元に耐えるが、構造復元は耐えない</span>
-  MCC は h_dim=8 でも <strong>5/5 seeds が 0.9 以上</strong>(0.9786 ± 0.0196)なのに、
-  <strong>エッジ数で正規化した SHD は 0.00 → 0.30 → 0.50 と単調に悪化</strong>する。
-  「エッジが増えたぶん SHD が増えただけ」では説明できず、1 エッジあたりの復元精度が落ちている。
-  h_dim=8 は seed 分散も小さい(± 0.314)ので、失敗 seed ではなく<strong>系統的な限界</strong>。
-  <strong>スケーラビリティは limitation として明示する</strong>。学習不足か容量限界かの切り分け(300k)は未実行。
+  MCC は h_dim=8 でも <strong>10/10 seeds が 0.9 以上</strong>(0.9797 ± 0.0132)なのに、
+  <strong>エッジ数で正規化した SHD は 0.00 → 0.30 → 0.41 と単調に悪化</strong>する
+  (傾向検定 p=0.0018)。「エッジが増えたぶん SHD が増えただけ」では説明できず、
+  1 エッジあたりの復元精度が落ちている。<br>
+  <strong>劣化は 3 → 5 の段差が最大</strong>で、<strong>SHD=0(完全復元)は h_dim=5 の時点で 0/10</strong> になる。
+  「h_dim=8 で急に崩れる」のではない。
   なお <strong>DoD の絶対値 0.5 は次元をまたいで使えない</strong>(h_dim=3 のエッジ 6 本を前提にした値)。
+</div>
+<div class="callout key">
+  <span class="label">seed 依存性は次元で単調に増えるわけではない</span>
+  h_dim=5 が 9/10、h_dim=8 が 10/10 と逆転し、MCC の標準偏差も 0.0364 → 0.0132 と
+  h_dim=8 の方が小さい。<strong>tanh 混合では高次元でも安定している</strong>。
+  つまり <a href="#h8nl">§12</a> の MLP 混合で h_dim=8 の MCC ≥ 0.9 が 6/10 に落ちたのは
+  <strong>非線形性との交互作用</strong>であって、スケール単独の問題ではない。
+</div>
+<div class="callout warn">
+  <span class="label">この表は「比 4 固定」であることに注意</span>
+  <a href="#overcomplete">§16</a> で示したとおり、<strong>過完備度を次元に応じて下げると構造復元は大きく改善する</strong>
+  (h_dim=8 の線形条件で SHD/エッジ 0.91 → 0.41)。この表は z_dim/h_dim = 4 に固定したままなので、
+  <strong>調整すれば済む劣化を手法の限界として読んではいけない</strong>。
+  論文では「次元とともに劣化する」と「過完備度を下げれば緩和できる」を分けて書く。
 </div>
 
 <h3>nonlinear_scale スイープ(2026-07-28、100k × 5 seeds)</h3>

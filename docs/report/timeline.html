@@ -986,6 +986,23 @@ Phase A の最後の関門「エンコーダ込みでの GCL 必要性の実証�
   </div>
 
   <div class="tl-item">
+    <div class="tl-date">2026-08-04 ⑥</div>
+    <div class="tl-title">スケール実験を現行の標準プロトコルで作り直し</div>
+    <p class="small">
+      既存のスケール実験は <strong>100k × 5 seeds</strong> で、その後に確定した標準
+      (ステップ数 50k・seed ≥ 10)を 2 つとも満たしていなかった。100k は劣化する側の設定なので
+      スケールの弱さを過大に見せている可能性があり、h_dim 3 / 5 / 8 を 50k × 10 seeds で揃え直した。<br>
+      <strong>結果はほぼ同値</strong>(h_dim=5 で B+M 1.516 → 1.639、p=0.953。h_dim=8 で 2.698 → 3.057、p=0.594)。
+      <strong>懸念は否定され</strong>、旧版の結論はそのまま保たれた。<br>
+      新しく分かったこと 2 点: <strong>劣化は 3 → 5 の段差が最大</strong>で
+      <strong>SHD=0(完全復元)は h_dim=5 の時点で 0/10</strong> になる(「h_dim=8 で急に崩れる」ではない)。
+      そして <strong>seed 依存性は次元で単調に増えない</strong> ── h_dim=5 が 9/10 で h_dim=8 が 10/10 と逆転し、
+      MCC の標準偏差も h_dim=8 の方が小さい。つまり MLP 混合の h_dim=8 で 6/10 に落ちたのは
+      <strong>非線形性との交互作用</strong>であって、スケール単独の問題ではなかった。
+    </p>
+  </div>
+
+  <div class="tl-item">
     <div class="tl-date">2026-08-04 ⑤</div>
     <div class="tl-title">負例サンプラーの切り替えは不採用 / 符号整合を全ランに遡及</div>
     <p class="small">
