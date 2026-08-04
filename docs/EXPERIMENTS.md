@@ -41,8 +41,8 @@ DoD は次元正規化版(MCC ≥ 0.9 / SHD ÷ 真のエッジ数 ≤ 0.1)。
 | Song(B_sparsity を 1e-3 に揃えた公平版) | `pmd_mlp10.yaml` | 44–53 | 10 | 0.9950 ± 0.0029 | 0.938 | 2.5 | 2/10 | 10/10 · 2/10 |
 
 - 図表: 主図(MCC / SHD / 成功 seed 数の 3 パネル) — `make_nonlinearity_figure.py --out ../results/figures`
-- 図表: Figure 3 形式の定性図(可逆 MLP 混合 1−R²=28.07%。B+M 誤差・MCC とも中位の s44) — `make_paper_figure.py '../results/synthetic/*ours_mlp03_s44' --out-dir ../results/figures`
-- 図表: 本手法 対 Song の並置図(同一データ・同一 seed。本文推奨) — `make_compare_figure.py --ours '../results/synthetic/*ours_mlp03_s44' --song '../results/synthetic/*songbsp_mlp03_s44' --note '1-R^2 = 28.07% (invertible MLP mixing)' --out ../results/figures`
+- 図表: Figure 3 形式の定性図(可逆 MLP 混合 1−R²=28.07%、seed 52) — `make_paper_figure.py '../results/synthetic/*ours_mlp03_s52' --out-dir ../results/figures`
+- 図表: 本手法 対 Song の並置図(同一データ・同一 seed。本文推奨) — `make_compare_figure.py --ours '../results/synthetic/*ours_mlp03_s52' --song '../results/synthetic/*songcc_mlp03_s52' --note '1-R^2 = 28.07% (invertible MLP mixing)' --out ../results/figures`
 
 ## scale
 

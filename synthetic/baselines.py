@@ -95,7 +95,12 @@ def align_and_score(H_true, H_hat, B_est, M_est, B_true, M_true, shd_threshold):
     B_aligned = B_perm * D_ratio
     M_aligned = M_perm * D_ratio
 
-    out = {"mcc": float(mcc["mcc"]), "scale_factors": [float(x) for x in d]}
+    # 相関行列(MCC ヒートマップ)。対角が一致ペアの相関になるよう並べ替えて保存する。
+    # ベースラインはチェックポイントを残さないので、ここで残しておかないと
+    # 後から図(本手法との並置)を作れない。
+    cc = np.abs(mcc["cc"][:, col_ind])
+    out = {"mcc": float(mcc["mcc"]), "scale_factors": [float(x) for x in d],
+           "cc": cc.tolist()}
     for name, B_c, M_c in [("raw", B_perm, M_perm), ("aligned", B_aligned, M_aligned)]:
         b_err = float(np.abs(np.abs(B_c) - B_true).sum())
         m_err = float(np.abs(np.abs(M_c) - M_true).sum())

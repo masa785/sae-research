@@ -38,6 +38,21 @@ from gcl_sae.model import OvercompleteTemporalCausalGCLSAE
 from utils import compute_mcc
 
 
+def labels_t(m):
+    """現在時刻の潜在変数ラベル $z_{t,i}$。"""
+    return [f"$z_{{t,{i+1}}}$" for i in range(m)]
+
+
+def labels_prev(m):
+    """1 時刻前のラベル $z_{t-1,j}$。**B は h_{t-1} → h_t なので列はこちら**。"""
+    return [f"$z_{{t-1,{j+1}}}$" for j in range(m)]
+
+
+def labels_hat(m):
+    """推定側のラベル $\hat{z}_{t,i}$。"""
+    return [f"$\hat{{z}}_{{t,{i+1}}}$" for i in range(m)]
+
+
 def _panel(ax, mat, title, vmin=0.0, vmax=1.0, labels=None):
     im = ax.imshow(mat, cmap="viridis", vmin=vmin, vmax=vmax)
     ax.set_title(title, fontsize=10, pad=6)
@@ -147,16 +162,16 @@ def build_figure(run_dir, use_lingam=False, out_dir=None, eval_seed=12345):
     signed = {"signs": est["signs"]}
     h_dim = est["h_dim"]
 
-    fig, axes = plt.subplots(1, 6, figsize=(20, 3.4))
-    _panel(axes[0], B, "(a) Ground Truth $B$")
-    _panel(axes[1], B_c, r"(b) Estimated $\hat{B}$")
-    _panel(axes[2], M, "(c) Ground Truth $M$")
-    _panel(axes[3], M_c, r"(d) Estimated $\hat{M}$")
-    im = _panel(axes[4], cc, "(e) Correlation Coefficient Matrix",
-                labels=([f"$z_{{t,{i+1}}}$" for i in range(h_dim)],
-                        [f"$\\hat{{z}}_{{t,{i+1}}}$" for i in range(h_dim)]))
-    _panel(axes[5], cc_true, "(f) Reference: corr among true $z_t$")
-    fig.colorbar(im, ax=axes, fraction=0.012, pad=0.01)
+    lt, lp, lh = labels_t(h_dim), labels_prev(h_dim), labels_hat(h_dim)
+    fig, axes = plt.subplots(2, 3, figsize=(11.5, 7.2))
+    # 上段 = 時間遅れ B(列は 1 時刻前)、下段 = 瞬時 M(両軸とも同時刻)
+    _panel(axes[0][0], B, "(a) Ground Truth $B$  ($z_{t-1}\\to z_t$)", labels=(lt, lp))
+    _panel(axes[0][1], B_c, r"(b) Estimated $\hat{B}$", labels=(lt, lp))
+    im = _panel(axes[0][2], cc, "(c) Correlation: true vs estimated (MCC)", labels=(lt, lh))
+    _panel(axes[1][0], M, "(d) Ground Truth $M$  ($z_t\\to z_t$)", labels=(lt, lt))
+    _panel(axes[1][1], M_c, r"(e) Estimated $\hat{M}$", labels=(lt, lt))
+    _panel(axes[1][2], cc_true, "(f) Reference: corr among true $z_t$", labels=(lt, lt))
+    fig.colorbar(im, ax=axes, fraction=0.02, pad=0.02)
 
     tag = os.path.basename(run_dir)
     signs = "".join("+" if v > 0 else "-" for v in signed["signs"])
@@ -166,7 +181,7 @@ def build_figure(run_dir, use_lingam=False, out_dir=None, eval_seed=12345):
         # matplotlib に CJK フォントが無いので図中の文字列は ASCII に限る
         + f"   (sign-aligned, s = {signs})"
         + ("   (LiNGAM-based permutation)" if use_lingam else "   (MCC-based permutation)"),
-        fontsize=9, y=1.02)
+        fontsize=9, y=0.98)
 
     out_dir = out_dir or run_dir
     os.makedirs(out_dir, exist_ok=True)

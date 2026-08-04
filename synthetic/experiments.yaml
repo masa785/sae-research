@@ -45,12 +45,17 @@ experiments:
       - name: "主図(MCC / SHD / 成功 seed 数の 3 パネル)"
         cmd: "make_nonlinearity_figure.py --out ../results/figures"
         outputs: ["../results/figures/fig_nonlinearity.png", "../results/figures/fig_nonlinearity.pdf"]
-      - name: "Figure 3 形式の定性図(可逆 MLP 混合 1−R²=28.07%。B+M 誤差・MCC とも中位の s44)"
-        cmd: "make_paper_figure.py '../results/synthetic/*ours_mlp03_s44' --out-dir ../results/figures"
-        outputs: ["../results/figures/paper_figure3_20260731_022830_ours_mlp03_s44.png"]
+      - name: "Figure 3 形式の定性図(可逆 MLP 混合 1−R²=28.07%、seed 52)"
+        cmd: "make_paper_figure.py '../results/synthetic/*ours_mlp03_s52' --out-dir ../results/figures"
+        outputs: ["../results/figures/paper_figure3_20260731_022830_ours_mlp03_s52.png"]
       - name: "本手法 対 Song の並置図(同一データ・同一 seed。本文推奨)"
-        cmd: "make_compare_figure.py --ours '../results/synthetic/*ours_mlp03_s44' --song '../results/synthetic/*songbsp_mlp03_s44' --note '1-R^2 = 28.07% (invertible MLP mixing)' --out ../results/figures"
-        outputs: ["../results/figures/compare_ours_song_ours_mlp03_s44.png"]
+        # seed 52 の選定理由: 本手法は B+M 誤差 4 位 / MCC 6 位で両指標とも中位、
+        # Song は B+M 誤差が 10 seeds の中央値・MCC は上位 2 番目。
+        # つまり残るバイアスは**ベースラインに有利な側**にしか働かない。
+        # Song 側の相関行列は songbsp_mlp03_s52 には保存されていないため、
+        # 同一設定で回し直した songcc_mlp03_s52 を使う(MCC 0.9183 / SHD 6 / sum 1.689 が完全一致)。
+        cmd: "make_compare_figure.py --ours '../results/synthetic/*ours_mlp03_s52' --song '../results/synthetic/*songcc_mlp03_s52' --note '1-R^2 = 28.07% (invertible MLP mixing)' --out ../results/figures"
+        outputs: ["../results/figures/compare_ours_song_ours_mlp03_s52.png"]
     runs:
       - label: "ours(6 水準)"
         runner: ours

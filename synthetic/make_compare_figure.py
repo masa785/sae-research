@@ -31,7 +31,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from gcl_sae.metrics import align_signs, compute_shd
-from make_paper_figure import _panel, estimate_matrices
+from make_paper_figure import _panel, estimate_matrices, labels_hat, labels_prev, labels_t
 
 
 def load_song(run_dir, B_true, M_true, scale_mode="aligned", threshold=0.1):
@@ -45,9 +45,10 @@ def load_song(run_dir, B_true, M_true, scale_mode="aligned", threshold=0.1):
     M_est = np.asarray(part["M_est"], dtype=np.float64)
     signed = align_signs(B_est, M_est, B_true, M_true)
     shd = compute_shd(np.abs(B_est), np.abs(M_est), B_true, M_true, threshold=threshold)
+    cc = np.abs(np.asarray(m["cc"], dtype=np.float64)) if "cc" in m else None
     return {"B_c": signed["B_aligned"], "M_c": signed["M_aligned"],
             "b_err": signed["B_err"], "m_err": signed["M_err"],
-            "mcc": m["mcc"], "shd": shd, "seed": m.get("seed"),
+            "mcc": m["mcc"], "shd": shd, "seed": m.get("seed"), "cc": cc,
             "scale_mode": scale_mode}
 
 
@@ -56,14 +57,25 @@ def build(ours_dir, song_dir, note=None, out_dir=None, scale_mode="aligned"):
     B, M = est["B"], est["M"]
     song = load_song(song_dir, B, M, scale_mode=scale_mode)
 
-    fig, axes = plt.subplots(1, 6, figsize=(20, 3.4))
-    _panel(axes[0], B, "(a) Ground Truth $B$")
-    _panel(axes[1], est["B_c"], r"(b) $\hat{B}$ — GCL-SAE (ours)")
-    _panel(axes[2], song["B_c"], r"(c) $\hat{B}$ — Song et al.")
-    _panel(axes[3], M, "(d) Ground Truth $M$")
-    _panel(axes[4], est["M_c"], r"(e) $\hat{M}$ — GCL-SAE (ours)")
-    im = _panel(axes[5], song["M_c"], r"(f) $\hat{M}$ — Song et al.")
-    fig.colorbar(im, ax=axes, fraction=0.012, pad=0.01)
+    m_dim = B.shape[0]
+    lt, lp, lh = labels_t(m_dim), labels_prev(m_dim), labels_hat(m_dim)
+    fig, axes = plt.subplots(3, 3, figsize=(11.5, 10.6))
+    # 行ごとに意味を揃える: 1 行目 = 時間遅れ B、2 行目 = 瞬時 M、3 行目 = MCC の相関行列
+    _panel(axes[0][0], B, "(a) Ground Truth $B$  ($z_{t-1}\\to z_t$)", labels=(lt, lp))
+    _panel(axes[0][1], est["B_c"], r"(b) $\hat{B}$ — GCL-SAE (ours)", labels=(lt, lp))
+    _panel(axes[0][2], song["B_c"], r"(c) $\hat{B}$ — Song et al.", labels=(lt, lp))
+    _panel(axes[1][0], M, "(d) Ground Truth $M$  ($z_t\\to z_t$)", labels=(lt, lt))
+    _panel(axes[1][1], est["M_c"], r"(e) $\hat{M}$ — GCL-SAE (ours)", labels=(lt, lt))
+    _panel(axes[1][2], song["M_c"], r"(f) $\hat{M}$ — Song et al.", labels=(lt, lt))
+    im = _panel(axes[2][0], est["cc"], "(g) Correlation (MCC) — ours", labels=(lt, lh))
+    if song["cc"] is not None:
+        _panel(axes[2][1], song["cc"], "(h) Correlation (MCC) — Song", labels=(lt, lh))
+    else:
+        axes[2][1].axis("off")
+        axes[2][1].text(0.5, 0.5, "no correlation matrix stored\n(re-run baseline_song.py)",
+                        ha="center", va="center", fontsize=9)
+    _panel(axes[2][2], est["cc_true"], "(i) Reference: corr among true $z_t$", labels=(lt, lt))
+    fig.colorbar(im, ax=axes, fraction=0.02, pad=0.02)
 
     head = note + "    " if note else ""
     fig.suptitle(
@@ -73,7 +85,7 @@ def build(ours_dir, song_dir, note=None, out_dir=None, scale_mode="aligned"):
         f"      Song: MCC = {song['mcc']:.4f}, SHD = {song['shd']['shd_total']}, "
         f"$B_{{err}}+M_{{err}}$ = {song['b_err'] + song['m_err']:.3f}"
         f"   ({scale_mode} scaling for the baseline)",
-        fontsize=9, y=1.02)
+        fontsize=9, y=0.97)
 
     tag = os.path.basename(ours_dir).split("_", 2)[-1]
     out_dir = out_dir or os.path.dirname(ours_dir)
