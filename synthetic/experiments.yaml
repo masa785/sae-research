@@ -30,6 +30,7 @@ experiments:
     assets:
       - name: "Figure 3 形式の定性図(原論文と同形式)"
         cmd: "make_paper_figure.py '../results/synthetic/*a8fixed50k_s44' --out-dir ../results/figures"
+        outputs: ["../results/figures/paper_figure3_20260728_234343_a8fixed50k_s44.png"]
     runs:
       - label: "GCL-SAE 標準"
         runner: ours
@@ -43,6 +44,7 @@ experiments:
     assets:
       - name: "主図(MCC / SHD / 成功 seed 数の 3 パネル)"
         cmd: "make_nonlinearity_figure.py --out ../results/figures"
+        outputs: ["../results/figures/fig_nonlinearity.png", "../results/figures/fig_nonlinearity.pdf"]
     runs:
       - label: "ours(6 水準)"
         runner: ours
@@ -78,7 +80,8 @@ experiments:
     source: "RESEARCH_LOG 2026-08-04、results.html#scale"
     assets:
       - name: "次元ごとの集計表(SHD/エッジで正規化した DoD つき)"
-        cmd: "aggregate.py --title 'スケール実験(50k × 10 seeds)' --group 'h_dim=3=../results/synthetic/*a8fixed50k_s*' --group 'h_dim=5=../results/synthetic/*ours_h5_50k_s*' --group 'h_dim=8=../results/synthetic/*ours_h8_50k_s*' --out ../results/synthetic/summary_scale_hdim"
+        cmd: "aggregate.py --title 'スケール実験(50k × 10 seeds)' --group 'h_dim 3=../results/synthetic/*a8fixed50k_s*' --group 'h_dim 5=../results/synthetic/*ours_h5_50k_s*' --group 'h_dim 8=../results/synthetic/*ours_h8_50k_s*' --out ../results/synthetic/summary_scale_hdim"
+        outputs: ["../results/synthetic/summary_scale_hdim.md"]
     runs:
       - label: "h_dim=5 / 8(h_dim=3 は standard を流用)"
         runner: ours
@@ -93,6 +96,7 @@ experiments:
     assets:
       - name: "過完備度の集計表"
         cmd: "aggregate.py --title '過完備度スイープ' --group 'h8 比4=../results/synthetic/*ours_h8nl00_s*' --group 'h8 比2=../results/synthetic/*ours_h8nl00z2_s*' --group 'h8 比1=../results/synthetic/*ours_h8nl00z1_s*' --group 'mlp03 比4=../results/synthetic/*ours_mlp03_s*' --group 'mlp03 比2=../results/synthetic/*ours_mlp03z2_s*' --group 'mlp03 比1=../results/synthetic/*ours_mlp03z1_s*' --out ../results/synthetic/summary_capacity"
+        outputs: ["../results/synthetic/summary_capacity.md"]
     runs:
       - label: "h_dim=8 線形条件 比 4 / 2 / 1"
         runner: ours
@@ -115,6 +119,7 @@ experiments:
     assets:
       - name: "h_dim=8 の非線形性スイープ表"
         cmd: "aggregate.py --title 'h_dim=8 × 非線形性' --group 'ours 0%=../results/synthetic/*ours_h8nl00_s*' --group 'ours 10.5%=../results/synthetic/*ours_h8nl10_s*' --group 'ours 28.1%=../results/synthetic/*ours_h8nl28_s*' --group 'song 0%=../results/synthetic/*song_h8nl00_s*' --group 'song 10.5%=../results/synthetic/*song_h8nl10_s*' --group 'song 28.1%=../results/synthetic/*song_h8nl28_s*' --out ../results/synthetic/summary_scale_nl"
+        outputs: ["../results/synthetic/summary_scale_nl.md"]
     runs:
       - label: "ours(3 水準)"
         runner: ours
@@ -139,6 +144,7 @@ experiments:
         cmd: "test_negative_sampling.py"
       - name: "誤ラベル率スイープの表"
         cmd: "aggregate.py --title '誤ラベル率スイープ' --group '0.000=../results/synthetic/*ours_mis000_s*' --group '0.030=../results/synthetic/*ours_mis003_s*' --group '0.060=../results/synthetic/*ours_mis006_s*' --group '0.125=../results/synthetic/*ours_mis0125_s*' --group '0.250=../results/synthetic/*ours_mis025_s*' --group '0.500=../results/synthetic/*ours_mis050_s*' --out ../results/synthetic/summary_mislabel"
+        outputs: ["../results/synthetic/summary_mislabel.md"]
     runs:
       - label: "誤ラベル率スイープ(6 水準)"
         runner: ours
@@ -164,6 +170,7 @@ experiments:
     assets:
       - name: "GCL ablation 表"
         cmd: "aggregate.py --title 'GCL ablation(1e-3, 100k × 5 seeds)' --group 'GCLあり=../results/synthetic/*sp1e3_100k_s*' --group 'GCLなし=../results/synthetic/*nogcl1e3_s*' --out ../results/synthetic/summary_gcl_ablation"
+        outputs: ["../results/synthetic/summary_gcl_ablation.md"]
     runs:
       - label: "GCL あり / なし(100k × 5 seeds)"
         runner: ours
@@ -179,6 +186,7 @@ experiments:
     assets:
       - name: "コンポーネント ablation 表"
         cmd: "aggregate.py --title 'Phase B ablation(100k × 5 seeds)' --group 'baseline=../results/synthetic/*sp1e3_100k_s*' --group 'notearsなし=../results/synthetic/*nonotears*_s*' --group 'anchorあり=../results/synthetic/*anchor_s*' --out ../results/synthetic/summary_phaseB_ablation"
+        outputs: ["../results/synthetic/summary_phaseB_ablation.md"]
     runs:
       - label: "notears なし / anchor 復活(100k × 5 seeds)"
         runner: ours
@@ -194,6 +202,7 @@ experiments:
     assets:
       - name: "ベースライン比較表"
         cmd: "aggregate.py --title 'ベースライン比較(100k × 5 seeds)' --group 'GCL-SAE=../results/synthetic/*sp1e3_100k_s*' --group 'SAE+VAR-LiNGAM=../results/synthetic/*baseline_sae_lingam_s*' --group 'Linear IDOL(付録)=../results/synthetic/*baseline_linear_idol_s*' --out ../results/synthetic/summary_baselines"
+        outputs: ["../results/synthetic/summary_baselines.md"]
     runs:
       - label: "SAE + 事後 VAR-LiNGAM"
         runner: sae_lingam
@@ -214,6 +223,7 @@ experiments:
     assets:
       - name: "梯子表(Song のプロトコル上での両手法)"
         cmd: "aggregate.py --title '梯子: Song のデータ設定' --group 'ours(段1)=../results/synthetic/*ours_songdata_s*' --group 'Song 公式=../results/synthetic/*song_songdata_s*' --out ../results/synthetic/summary_expA"
+        outputs: ["../results/synthetic/summary_expA.md"]
     runs:
       - label: "ours(Song のデータ設定 = 梯子の段1、劣るのが既知)"
         runner: ours
@@ -232,8 +242,10 @@ experiments:
     assets:
       - name: "計算量図(次元軸)"
         cmd: "make_cost_figure.py"
+        outputs: ["../results/figures/fig_cost.png", "../results/figures/fig_cost.pdf"]
       - name: "計算量図(バッチ軸 × CPU/GPU)"
         cmd: "make_cost_batch_figure.py"
+        outputs: ["../results/figures/fig_cost_batch.png", "../results/figures/fig_cost_batch.pdf"]
     runs:
       - label: "次元スイープ(CPU / GPU、参照線はバッチ一致)"
         runner: script
@@ -254,6 +266,7 @@ experiments:
     assets:
       - name: "A8 競合解表"
         cmd: "test_a8_competitor.py --out ../results/synthetic/summary_a8_competitors.md"
+        outputs: ["../results/synthetic/summary_a8_competitors.md"]
     runs:
       - label: "競合解の全列挙"
         runner: script

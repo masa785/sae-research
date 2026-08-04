@@ -9,6 +9,7 @@ Phase B クローズ(2026-08-04)の再現パッケージ。
     ../.venv/bin/python reproduce.py --run scale            # 不足している run だけ実行
     ../.venv/bin/python reproduce.py --run all --parallel 8 # 全実験(数日かかる)
     ../.venv/bin/python reproduce.py --assets               # 図表を作り直す
+    ../.venv/bin/python reproduce.py --check-assets         # 図表 14 点の実体を点検(作り直さない)
 
 **既定では既存の結果があるランはスキップする**(`--force` で上書き実行)。
 乱数消費順序に依存するので、seed とステップ数は experiments.yaml のまま変えないこと。
@@ -247,6 +248,49 @@ def do_run(manifest, target, parallel, force, dry_run):
     print(f"完了: {len(codes) - bad} 成功 / {bad} 失敗")
 
 
+def check_assets(manifest):
+    """図表の実体を点検する。存在・サイズ・更新時刻を出し、欠落や空を落とす。
+
+    `--assets` が成功しても中身が空、という事故があったので実体を見る
+    (集計表は 5 行以下、画像は 5 KB 未満なら「空に近い」とみなす)。
+    """
+    import datetime
+    print(f"{'#':>2}  {'状態':<6} {'サイズ':>9}  {'更新':<16} 図表 / 出力先")
+    print("-" * 108)
+    ng = 0
+    n = 0
+    for exp in manifest:
+        for asset in exp.get("assets", []):
+            n += 1
+            outs = asset.get("outputs") or []
+            if not outs:
+                print(f"{n:>2}  {'—':<6} {'':>9}  {'':<16} {asset['name']}(標準出力のみ)")
+                continue
+            for o in outs:
+                path = os.path.join(HERE, o)
+                if not os.path.exists(path):
+                    state, size, mtime = "欠落", 0, "—"
+                    ng += 1
+                else:
+                    size = os.path.getsize(path)
+                    mtime = datetime.datetime.fromtimestamp(
+                        os.path.getmtime(path)).strftime("%Y-%m-%d %H:%M")
+                    if path.endswith(".md"):
+                        with open(path) as f:
+                            lines = sum(1 for _ in f)
+                        thin = lines <= 5
+                    else:
+                        thin = size < 5000
+                    state = "空に近い" if thin else "OK"
+                    if thin:
+                        ng += 1
+                print(f"{n:>2}  {state:<6} {size:>9,}  {mtime:<16} "
+                      f"{asset['name'][:28]} / {os.path.relpath(path, ROOT)}")
+    print("-" * 108)
+    print(f"図表 {n} 点、問題 {ng} 件" + ("" if ng == 0 else " ← --assets で作り直すこと"))
+    return ng == 0
+
+
 def do_assets(manifest):
     for exp in manifest:
         for asset in exp.get("assets", []):
@@ -263,6 +307,8 @@ def main():
     ap.add_argument("--manifest", action="store_true", help="verify して results/manifest.md を書く")
     ap.add_argument("--run", default=None, help="実験 id または all")
     ap.add_argument("--assets", action="store_true", help="図表を作り直す")
+    ap.add_argument("--check-assets", action="store_true",
+                    help="図表の実体(存在・サイズ・更新時刻)を点検する")
     ap.add_argument("--parallel", type=int, default=6)
     ap.add_argument("--force", action="store_true", help="結果があっても回し直す")
     ap.add_argument("--dry-run", action="store_true")
@@ -280,7 +326,11 @@ def main():
         do_run(manifest, args.run, args.parallel, args.force, args.dry_run)
     if args.assets:
         do_assets(manifest)
-    if not any([args.list, args.verify, args.manifest, args.run, args.assets]):
+        check_assets(manifest)
+    elif args.check_assets:
+        check_assets(manifest)
+    if not any([args.list, args.verify, args.manifest, args.run,
+                args.assets, args.check_assets]):
         ap.print_help()
 
 

@@ -188,11 +188,17 @@ def main():
 
     md = [f"# {args.title}", "",
           f"指標は MCC ベース置換補正後の値(合計誤差 = B_err + M_err、SHD 閾値 0.1)。", ""]
-    all_rows = []
+    all_rows, empty = [], []
     for spec in args.group:
         if "=" not in spec:
             raise SystemExit(f"--group は 'ラベル=glob' 形式で指定する: {spec!r}")
+        # 最初の "=" で割るので、**ラベルに "=" を含めてはいけない**
+        # (含めると残りがパターン扱いになり、静かに 0 件になる)
         label, pattern = spec.split("=", 1)
+        if not any(c in pattern for c in "*/"):
+            raise SystemExit(
+                f"--group のパターンが glob に見えない: {pattern!r}\n"
+                f"  ラベルに '=' を含めていないか確認する(例: 'h_dim=3=...' は不可)")
         # 1 グループに複数の glob をカンマ区切りで渡せる(別タグで回した同一条件をまとめる用)
         run_dirs = []
         for pat in pattern.split(","):
@@ -206,10 +212,16 @@ def main():
             row["group"] = label
             rows.append(row)
         if not rows:
+            empty.append((label, pattern))
             print(f"[warn] 該当ランなし: {label} ({pattern})")
             continue
         md += group_report(label, rows)
         all_rows += rows
+
+    if empty:
+        # 空の表を書き出して「図表は揃っている」と誤認するのを防ぐ
+        raise SystemExit("[error] 該当ランが 0 件のグループがある(出力しない): "
+                         + ", ".join(f"{lab} <- {pat}" for lab, pat in empty))
 
     report = "\n".join(md)
     print("\n" + report)
