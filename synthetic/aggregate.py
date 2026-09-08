@@ -53,16 +53,35 @@ def load_baseline_run(run_dir, metrics, scale_mode="aligned"):
     scale_mode: "aligned"(置換+スケール補正。ベースラインに有利な側)/ "raw"(置換のみ)
     """
     s = metrics[scale_mode]
+    # baseline_song.py / baselines.py は metrics.json に h_dim を書かない(config は
+    # パス文字列)。既定値 3 のままだと h_dim=8 のランでエッジ数が 6 と誤判定され、
+    # DoD の正規化と F1 が壊れるので、ランの config.yaml から読み直す(2026-09-08 修正)。
+    h_dim = metrics.get("h_dim")
+    if h_dim is None:
+        h_dim = read_h_dim(run_dir, default=3)
+    s_prf = edge_prf(s, true_edge_count(h_dim))
     return {
         "run": os.path.basename(run_dir),
         "seed": metrics.get("seed"),
-        "h_dim": metrics.get("h_dim", 3),
+        "h_dim": h_dim,
         "source": f"baseline:{scale_mode}",
         "mcc": metrics["mcc"],
         "B_err": s["B_err"], "M_err": s["M_err"], "sum_err": s["sum_err"],
         "shd_total": s["shd_total"], "shd_B": s["shd_B"], "shd_M": s["shd_M"],
+        "precision": s_prf["precision"], "recall": s_prf["recall"], "f1": s_prf["f1"],
         "train_mcc": None, "train_sum_err": None, "gcl_loss": None,
     }
+
+
+def read_h_dim(run_dir, default=3):
+    """ランの config.yaml から h_dim を読む(無ければ default)。"""
+    cfg_path = os.path.join(run_dir, "config.yaml")
+    if not os.path.isfile(cfg_path):
+        return default
+    import yaml
+    with open(cfg_path) as f:
+        cfg = yaml.safe_load(f) or {}
+    return cfg.get("h_dim", default)
 
 
 def load_run(run_dir, scale_mode="aligned"):
@@ -98,6 +117,7 @@ def load_run(run_dir, scale_mode="aligned"):
         h_dim = cfg.get("h_dim", 3)
 
     b_err, m_err = post["B_err_mcc"], post["M_err_mcc"]
+    prf = edge_prf(shd, true_edge_count(h_dim))
     return {
         "run": os.path.basename(run_dir),
         "seed": seed,
@@ -110,10 +130,39 @@ def load_run(run_dir, scale_mode="aligned"):
         "shd_total": shd.get("shd_total"),
         "shd_B": shd.get("shd_B"),
         "shd_M": shd.get("shd_M"),
+        "precision": prf["precision"],
+        "recall": prf["recall"],
+        "f1": prf["f1"],
         "train_mcc": final.get("mcc"),
         "train_sum_err": (final.get("B_err", 0) + final.get("M_err", 0)) if final else None,
         "gcl_loss": final.get("gcl_loss"),
     }
+
+
+def edge_prf(shd, n_true_edges):
+    """SHD の内訳からエッジ単位の適合率・再現率・F1 を出す。
+
+    SHD=0 は「全エッジ正解」という二値の基準で、真のエッジ数が次元とともに増える
+    (2m)ため高次元では事実上到達不能になる。部分的な復元の質を測るために併記する
+    (2026-09-08 追加。閾値は設けず数値のまま報告する)。
+
+    - 見落とし(missing)/ 余分(extra)/ 向き逆(reversed)は metrics の内訳をそのまま使う
+    - 向きを誤った辺は「当てた」に数えない(TP から除き、予測本数には含める)
+    """
+    if not shd or shd.get("shd_total") is None:
+        return {"precision": None, "recall": None, "f1": None}
+    miss = shd.get("shd_B_missing", 0) + shd.get("shd_M_missing", 0)
+    extra = shd.get("shd_B_extra", 0) + shd.get("shd_M_extra", 0)
+    rev = shd.get("shd_M_reversed", 0)
+    tp = n_true_edges - miss - rev
+    predicted = tp + extra + rev
+    if predicted <= 0 or n_true_edges <= 0:
+        return {"precision": 0.0, "recall": 0.0, "f1": 0.0}
+    precision = tp / predicted
+    recall = tp / n_true_edges
+    denom = precision + recall
+    return {"precision": precision, "recall": recall,
+            "f1": (2 * precision * recall / denom) if denom > 0 else 0.0}
 
 
 def summarize(rows, key):
@@ -145,6 +194,8 @@ def group_report(name, rows):
             f"{r['sum_err']:.3f} | {r['shd_B']} | {r['shd_M']} | {r['shd_total']} | {gcl} |")
 
     mcc, sum_err, shd = summarize(rows, "mcc"), summarize(rows, "sum_err"), summarize(rows, "shd_total")
+    prec, rec, f1 = (summarize(rows, "precision"), summarize(rows, "recall"),
+                     summarize(rows, "f1"))
     # 次元で正規化した DoD(2026-08-04 改訂)。エッジ数はランごとの h_dim から決まる。
     edges = {true_edge_count(r.get("h_dim", 3)) for r in rows}
     edge_note = f"{sorted(edges)[0]}" if len(edges) == 1 else "混在"
@@ -164,6 +215,10 @@ def group_report(name, rows):
         f"- SHD 合計: **{fmt(shd, 2)}**(中央値 {shd['median']:.1f}、"
         f"エッジ数 {edge_note} で割ると中央値 "
         f"{statistics.median(shd_per_edge):.2f})" if shd and shd_per_edge else "",
+        f"- エッジ単位: 適合率 **{prec['mean']:.3f}** / 再現率 **{rec['mean']:.3f}** / "
+        f"**F1 {f1['mean']:.3f} ± {f1['std']:.3f}**"
+        f"(SHD=0 は全エッジ正解を要求するため、部分復元の質はこちらで見る)"
+        if f1 else "",
         f"- **DoD**: MCC ≥ {DOD_MCC_THRESHOLD} が **{dod_mcc}/{len(rows)}**、"
         f"SHD/エッジ ≤ {DOD_SHD_PER_EDGE} が **{dod_shd}/{len(rows)}**"
         f"(うち SHD=0 は {shd_zero}/{len(rows)})",
@@ -231,7 +286,8 @@ def main():
         with open(f"{args.out}.md", "w") as f:
             f.write(report + "\n")
         fieldnames = ["group", "run", "seed", "source", "mcc", "B_err", "M_err", "sum_err",
-                      "shd_B", "shd_M", "shd_total", "train_mcc", "train_sum_err", "gcl_loss"]
+                      "shd_B", "shd_M", "shd_total", "precision", "recall", "f1",
+                      "train_mcc", "train_sum_err", "gcl_loss"]
         with open(f"{args.out}.csv", "w", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=fieldnames)
             writer.writeheader()

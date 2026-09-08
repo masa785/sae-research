@@ -93,6 +93,19 @@ DoD は次元正規化版(MCC ≥ 0.9 / SHD ÷ 真のエッジ数 ≤ 0.1)。
 
 - 図表: 非線形度を揃えた過完備度スイープ(3 水準 × 比 3) — `aggregate.py --title '過完備度スイープ(1-R^2 = 28.07% に統一)' --group 'h3 比4=../results/synthetic/*ours_mlp03_s*' --group 'h3 比2=../results/synthetic/*ours_mlp03z2_s*' --group 'h3 比1=../results/synthetic/*ours_mlp03z1_s*' --group 'h5 比4=../results/synthetic/*ours_h5nl28_s*' --group 'h5 比2=../results/synthetic/*ours_h5nl28z2_s*' --group 'h5 比1=../results/synthetic/*ours_h5nl28z1_s*' --group 'h8 比4=../results/synthetic/*ours_h8nl28_s*' --group 'h8 比2=../results/synthetic/*ours_h8nl28z2_s*' --group 'h8 比1=../results/synthetic/*ours_h8nl28z1_s*' --out ../results/synthetic/summary_capacity_matched`
 
+## encoder_capacity_h8
+
+**主張**: エンコーダ容量には最適値がある。h_dim=8 で hidden_dim 64->128 は MCC 0.8813->0.9355 / F1 0.719->0.810 と改善するが、256 は 64 より悪い(MCC 0.7208 / F1 0.654)。いずれも SHD=0 は 0/10 で、表現の質を上げても完全復元には届かない。ただし F1 0.810 は同一条件の Song(0.557)を大きく上回るので「全滅」ではない
+
+一次記録: RESEARCH_LOG 2026-09-08(続報)
+
+| 条件 | config | seeds | n | MCC | B+M | SHD 中央値 | SHD=0 | DoD(MCC / SHD) |
+|---|---|---|---|---|---|---|---|---|
+| h_dim=8 hidden_dim 128 / 256(64 は ours_h8nl28 を流用) | `pmd_h8_nl28_hd128.yaml` | 44–53 | 10 | 0.9355 ± 0.0471 | 3.073 | 6.0 | 0/10 | 8/10 · 0/10 |
+| h_dim=8 hidden_dim 128 / 256(64 は ours_h8nl28 を流用) | `pmd_h8_nl28_hd256.yaml` | 44–53 | 10 | 0.7208 ± 0.1676 | 4.597 | 9.0 | 0/10 | 2/10 · 0/10 |
+
+- 図表: 容量スイープ(h_dim=8、hidden_dim 64/128/256) — `aggregate.py --title 'エンコーダ容量スイープ(h_dim=8, 1-R^2=28.09%)' --group 'hidden 64=../results/synthetic/*ours_h8nl28_s*' --group 'hidden 128=../results/synthetic/*ours_h8hd128_s*' --group 'hidden 256=../results/synthetic/*ours_h8hd256_s*' --out ../results/synthetic/summary_encoder_capacity`
+
 ## scale_x_nonlinearity
 
 **主張**: h_dim=8 では強い非線形で差が拡大(MCC 0.88 対 0.63)する一方、線形条件では Song が上。適度な非線形性が同定を助ける U 字も実在
