@@ -71,8 +71,27 @@ DoD は次元正規化版(MCC ≥ 0.9 / SHD ÷ 真のエッジ数 ≤ 0.1)。
 | MLP 28.07% 比 4 / 2 / 1 | `pmd_mlp03.yaml` | 44–53 | 10 | 0.9686 ± 0.0255 | 0.646 | 0.0 | 6/10 | 10/10 · 6/10 |
 | MLP 28.07% 比 4 / 2 / 1 | `pmd_mlp03_z2.yaml` | 44–53 | 10 | 0.9611 ± 0.0694 | 0.544 | 0.0 | 7/10 | 9/10 · 7/10 |
 | MLP 28.07% 比 4 / 2 / 1 | `pmd_mlp03_z1.yaml` | 44–53 | 10 | 0.9823 ± 0.0146 | 0.495 | 0.0 | 9/10 | 10/10 · 9/10 |
+| h_dim=5 比 2 / 1(比 4 は scale の ours_h5_50k を流用) | `pmd_h5_z2.yaml` | 44–53 | 10 | 0.9861 ± 0.0260 | 1.083 | 1.0 | 2/10 | 10/10 · 6/10 |
+| h_dim=5 比 2 / 1(比 4 は scale の ours_h5_50k を流用) | `pmd_h5_z1.yaml` | 44–53 | 10 | 0.9958 ± 0.0007 | 0.879 | 0.0 | 7/10 | 10/10 · 8/10 |
 
 - 図表: 過完備度の集計表 — `aggregate.py --title '過完備度スイープ' --group 'h8 比4=../results/synthetic/*ours_h8nl00_s*' --group 'h8 比2=../results/synthetic/*ours_h8nl00z2_s*' --group 'h8 比1=../results/synthetic/*ours_h8nl00z1_s*' --group 'mlp03 比4=../results/synthetic/*ours_mlp03_s*' --group 'mlp03 比2=../results/synthetic/*ours_mlp03z2_s*' --group 'mlp03 比1=../results/synthetic/*ours_mlp03z1_s*' --out ../results/synthetic/summary_capacity`
+- 図表: 過完備度スイープ(h_dim=5 水準) — `aggregate.py --title 'h_dim=5 過完備度スイープ' --group '比4=../results/synthetic/*ours_h5_50k_s*' --group '比2=../results/synthetic/*ours_h5z2_s*' --group '比1=../results/synthetic/*ours_h5z1_s*' --out ../results/synthetic/summary_capacity_h5`
+
+## overcompleteness_matched
+
+**主張**: 非線形度を 1-R^2 = 28.07% に揃えると、支配的要因は過完備度ではなく次元(h_dim vs SHD/edge rho=+0.667 対 比 rho=+0.284)。比の効きが有意なのは h_dim=8 のみで、その h_dim=8 は比 1 まで下げても SHD=0 が 0/10。2026-09-04 の「主因は過完備度」を否定する系列
+
+一次記録: RESEARCH_LOG 2026-09-06
+
+| 条件 | config | seeds | n | MCC | B+M | SHD 中央値 | SHD=0 | DoD(MCC / SHD) |
+|---|---|---|---|---|---|---|---|---|
+| h_dim=5 比 4 / 2 / 1(MLP 28.078%、slope=0.2732) | `pmd_h5_nl28.yaml` | 44–53 | 10 | 0.9650 ± 0.0304 | 1.093 | 1.0 | 4/10 | 9/10 · 7/10 |
+| h_dim=5 比 4 / 2 / 1(MLP 28.078%、slope=0.2732) | `pmd_h5_nl28_z2.yaml` | 44–53 | 10 | 0.9354 ± 0.1055 | 1.196 | 2.0 | 1/10 | 8/10 · 2/10 |
+| h_dim=5 比 4 / 2 / 1(MLP 28.078%、slope=0.2732) | `pmd_h5_nl28_z1.yaml` | 44–53 | 10 | 0.9883 ± 0.0051 | 0.895 | 0.0 | 8/10 | 10/10 · 10/10 |
+| h_dim=8 比 2 / 1(MLP 28.087%、slope=0.224。比 4 は ours_h8nl28 を流用) | `pmd_h8_nl28_z2.yaml` | 44–53 | 10 | 0.9094 ± 0.1098 | 3.233 | 5.5 | 0/10 | 7/10 · 0/10 |
+| h_dim=8 比 2 / 1(MLP 28.087%、slope=0.224。比 4 は ours_h8nl28 を流用) | `pmd_h8_nl28_z1.yaml` | 44–53 | 10 | 0.9694 ± 0.0321 | 2.309 | 3.5 | 0/10 | 9/10 · 1/10 |
+
+- 図表: 非線形度を揃えた過完備度スイープ(3 水準 × 比 3) — `aggregate.py --title '過完備度スイープ(1-R^2 = 28.07% に統一)' --group 'h3 比4=../results/synthetic/*ours_mlp03_s*' --group 'h3 比2=../results/synthetic/*ours_mlp03z2_s*' --group 'h3 比1=../results/synthetic/*ours_mlp03z1_s*' --group 'h5 比4=../results/synthetic/*ours_h5nl28_s*' --group 'h5 比2=../results/synthetic/*ours_h5nl28z2_s*' --group 'h5 比1=../results/synthetic/*ours_h5nl28z1_s*' --group 'h8 比4=../results/synthetic/*ours_h8nl28_s*' --group 'h8 比2=../results/synthetic/*ours_h8nl28z2_s*' --group 'h8 比1=../results/synthetic/*ours_h8nl28z1_s*' --out ../results/synthetic/summary_capacity_matched`
 
 ## scale_x_nonlinearity
 

@@ -1,0 +1,45 @@
+# 非線形度を揃えた過完備度スイープ: h_dim=5・比 2、可逆 MLP 混合、1-R^2 = 28.078%(slope=0.2732)。
+#
+# 背景: 過完備度スイープはこれまで水準ごとに混合条件がバラバラだった
+# (h_dim=8 は線形、h_dim=3 は MLP 28.07%、h_dim=5 は tanh 25%)。各水準内の単調性は
+# 比較できても、**水準をまたいだ比較ができない**という交絡が残っていた(2026-09-04 の
+# 実験ノート参照)。そこで混合族を MLP に、非線形度を 1-R^2 = 28.07% に統一する。
+#
+# **同じ slope でも h_dim が違うと非線形度が変わる**ため、slope ではなく 1-R^2 を
+# h_dim=3(pmd_mlp03.yaml、slope=0.3、28.069%)の水準に合わせて二分法で逆算した
+# (20000 サンプル、生成器 seed=44、測定 seed=7)。検算として h_dim=8 の既存値
+# slope=0.224 -> 28.087% を同じ手続きで再現済み。
+#
+
+x_dim: 5
+h_dim: 5
+z_dim: 10
+topk: 5
+
+mixing_mode: mlp
+mlp_slope: 0.2732
+nonlinear_scale: 0.0   # mlp モードでは未使用(明示のため 0)
+
+length: 5
+domain_param_mode: scaleonly
+true_matrix_variant: a8_fixed
+domain_mu_range: 0.0
+domain_scale_low: 0.6
+domain_scale_high: 1.4
+h0_scale: 1.0
+num_domains: 8
+
+gcl_score_form: k1
+
+warmup_start:
+  gcl: 0
+warmup_end:
+  gcl: 0
+
+target_coeffs:
+  anchor_M: 0.0
+  anchor_B: 0.0
+  M_sparsity: 1.0e-3
+  B_sparsity: 1.0e-3
+
+fix_version: pmd_h5_nl28_z2

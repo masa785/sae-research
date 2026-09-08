@@ -114,6 +114,10 @@ experiments:
         cmd: "aggregate.py --title '過完備度スイープ' --group 'h8 比4=../results/synthetic/*ours_h8nl00_s*' --group 'h8 比2=../results/synthetic/*ours_h8nl00z2_s*' --group 'h8 比1=../results/synthetic/*ours_h8nl00z1_s*' --group 'mlp03 比4=../results/synthetic/*ours_mlp03_s*' --group 'mlp03 比2=../results/synthetic/*ours_mlp03z2_s*' --group 'mlp03 比1=../results/synthetic/*ours_mlp03z1_s*' --out ../results/synthetic/summary_capacity"
         outputs: ["../results/synthetic/summary_capacity.md"]
         paper: tab2_overcompleteness
+      - name: "過完備度スイープ(h_dim=5 水準)"
+        cmd: "aggregate.py --title 'h_dim=5 過完備度スイープ' --group '比4=../results/synthetic/*ours_h5_50k_s*' --group '比2=../results/synthetic/*ours_h5z2_s*' --group '比1=../results/synthetic/*ours_h5z1_s*' --out ../results/synthetic/summary_capacity_h5"
+        outputs: ["../results/synthetic/summary_capacity_h5.md"]
+        paper: tab2b_overcompleteness_h5
     runs:
       - label: "h_dim=8 線形条件 比 4 / 2 / 1"
         runner: ours
@@ -129,6 +133,38 @@ experiments:
           - {config: pmd_mlp03.yaml, tag: ours_mlp03}
           - {config: pmd_mlp03_z2.yaml, tag: ours_mlp03z2}
           - {config: pmd_mlp03_z1.yaml, tag: ours_mlp03z1}
+      # 比 4 は scale 実験の ours_h5_50k を流用する(pmd_h5.yaml と同一設定)。
+      - label: "h_dim=5 比 2 / 1(比 4 は scale の ours_h5_50k を流用)"
+        runner: ours
+        seeds: [44, 45, 46, 47, 48, 49, 50, 51, 52, 53]
+        variants:
+          - {config: pmd_h5_z2.yaml, tag: ours_h5z2}
+          - {config: pmd_h5_z1.yaml, tag: ours_h5z1}
+
+  - id: overcompleteness_matched
+    claim: "非線形度を 1-R^2 = 28.07% に揃えると、支配的要因は過完備度ではなく次元(h_dim vs SHD/edge rho=+0.667 対 比 rho=+0.284)。比の効きが有意なのは h_dim=8 のみで、その h_dim=8 は比 1 まで下げても SHD=0 が 0/10。2026-09-04 の「主因は過完備度」を否定する系列"
+    source: "RESEARCH_LOG 2026-09-06"
+    assets:
+      - name: "非線形度を揃えた過完備度スイープ(3 水準 × 比 3)"
+        cmd: "aggregate.py --title '過完備度スイープ(1-R^2 = 28.07% に統一)' --group 'h3 比4=../results/synthetic/*ours_mlp03_s*' --group 'h3 比2=../results/synthetic/*ours_mlp03z2_s*' --group 'h3 比1=../results/synthetic/*ours_mlp03z1_s*' --group 'h5 比4=../results/synthetic/*ours_h5nl28_s*' --group 'h5 比2=../results/synthetic/*ours_h5nl28z2_s*' --group 'h5 比1=../results/synthetic/*ours_h5nl28z1_s*' --group 'h8 比4=../results/synthetic/*ours_h8nl28_s*' --group 'h8 比2=../results/synthetic/*ours_h8nl28z2_s*' --group 'h8 比1=../results/synthetic/*ours_h8nl28z1_s*' --out ../results/synthetic/summary_capacity_matched"
+        outputs: ["../results/synthetic/summary_capacity_matched.md"]
+        paper: tab2c_overcompleteness_matched
+    runs:
+      # h_dim=3 は既存の ours_mlp03 系(slope=0.3、28.069%)をそのまま流用する。
+      # h_dim=8 の比 4 は既存の ours_h8nl28(slope=0.224、28.087%)を流用する。
+      - label: "h_dim=5 比 4 / 2 / 1(MLP 28.078%、slope=0.2732)"
+        runner: ours
+        seeds: [44, 45, 46, 47, 48, 49, 50, 51, 52, 53]
+        variants:
+          - {config: pmd_h5_nl28.yaml, tag: ours_h5nl28}
+          - {config: pmd_h5_nl28_z2.yaml, tag: ours_h5nl28z2}
+          - {config: pmd_h5_nl28_z1.yaml, tag: ours_h5nl28z1}
+      - label: "h_dim=8 比 2 / 1(MLP 28.087%、slope=0.224。比 4 は ours_h8nl28 を流用)"
+        runner: ours
+        seeds: [44, 45, 46, 47, 48, 49, 50, 51, 52, 53]
+        variants:
+          - {config: pmd_h8_nl28_z2.yaml, tag: ours_h8nl28z2}
+          - {config: pmd_h8_nl28_z1.yaml, tag: ours_h8nl28z1}
 
   - id: scale_x_nonlinearity
     claim: "h_dim=8 では強い非線形で差が拡大(MCC 0.88 対 0.63)する一方、線形条件では Song が上。適度な非線形性が同定を助ける U 字も実在"

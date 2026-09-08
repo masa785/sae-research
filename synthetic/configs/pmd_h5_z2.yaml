@@ -1,0 +1,41 @@
+# 過完備度の切り分け(h_dim=5 水準): 比 z_dim/h_dim = 4 -> 2。
+# pmd_h5.yaml との差分は z_dim の 1 点のみ(20 -> 10、topk は h_dim=5 のまま)。
+#
+# 背景: 「高次元での劣化の主因は次元ではなく過完備度」という主張は、現状 h_dim=8(線形条件)と
+# h_dim=3(MLP 28.07%)の **2 水準** の単調改善だけを根拠にしている。h_dim=5 を足して 3 水準に
+# すると、傾向としての主張が固まる。
+# また ① 次元スイープで h_dim=5 は MCC 0.9772 を保ちながら SHD=0 が 0/10 に落ちており、
+# **その失敗が過完備度で説明できるか**を直接確かめる条件でもある。
+#
+# 混合条件は pmd_h5.yaml のまま(tanh・nonlinear_scale=0.25 の標準設定)。
+# h_dim=8 側は線形条件、h_dim=3 側は MLP 28.07% で回しているので、**水準間で混合条件が
+# 揃っていない**。各水準の内部での単調性は比較できるが、水準をまたいだ絶対値の比較はしないこと。
+
+x_dim: 5
+h_dim: 5
+z_dim: 10
+topk: 5
+
+length: 5
+domain_param_mode: scaleonly
+true_matrix_variant: a8_fixed
+domain_mu_range: 0.0
+domain_scale_low: 0.6
+domain_scale_high: 1.4
+h0_scale: 1.0
+num_domains: 8
+
+gcl_score_form: k1
+
+warmup_start:
+  gcl: 0
+warmup_end:
+  gcl: 0
+
+target_coeffs:
+  anchor_M: 0.0
+  anchor_B: 0.0
+  M_sparsity: 1.0e-3
+  B_sparsity: 1.0e-3
+
+fix_version: pmd_h5_z2
