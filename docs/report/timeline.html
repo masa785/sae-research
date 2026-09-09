@@ -1179,21 +1179,52 @@ Phase A の最後の関門「エンコーダ込みでの GCL 必要性の実証�
     </p>
   </div>
 
-  <div class="tl-item">
+  <div class="tl-item milestone">
     <div class="tl-date">2026-09-09 ⑤</div>
-    <div class="tl-title">次に回すもの — 残った 2 つの仮説</div>
+    <div class="tl-title">次元劣化は傾きではなく段差 — h_dim=3 → 5 では品質が落ちていなかった</div>
+    <p class="small">
+      <strong>課題</strong>: 2026-09-06 の「支配的要因は次元」は <strong>SHD ベースの順位相関</strong>で
+      判定していたが、SHD=0 の連言長はエッジ数 2m とともに単調に増えるので、
+      <strong>品質の劣化と要求本数の増加を分離できていなかった</strong>。
+      エッジ単位 F1 に水準間の有意差があるかは一度も検定していなかった。<br>
+      <strong>手順</strong>: 追加学習ゼロ。既存の metrics から seed ごとに SHD の内訳を読み、
+      <code>aggregate.edge_prf</code> で F1 を再構成して Mann-Whitney(片側)で検定。
+      比 4 固定、1−R² 28.09%、各 10 seeds。<br>
+      <strong>結果</strong>: F1 は <span class="num">0.938</span>(h_dim=3)→
+      <span class="num">0.948</span>(h_dim=5)→ <span class="num">0.719</span>(h_dim=8)。
+      <strong>h3 対 h5 は p = 0.3884</strong>(差 −0.011、むしろ微増)、
+      <strong>h5 対 h8 は p = 0.0001</strong>(差 +0.229)。
+      SHD=0 の <span class="num">6/10 → 4/10</span> は連言効果だけで説明できる
+      (<span class="num">0.94<sup>6</sup> = 0.68</span> → <span class="num">0.95<sup>10</sup> = 0.59</span>)。<br>
+      <strong>言えたこと</strong>: <strong>劣化は傾きではなく段差</strong>で、その位置は hidden_dim が
+      不足に転じる点と一致する(h_dim=8 で 64 → 128 にすると F1 <span class="num">0.719 → 0.810</span>)。
+      あわせて <strong>SV 条件の余裕が h_dim=5 と 8 でどちらも 1.33 と同じ</strong>(絶対数では h8 が多い)
+      ことから、<strong>num_domains の交絡は犯人でないと否定でき</strong>、
+      2026-09-06 が「解消できない」としていた未解決事項が追加計算ゼロで閉じた
+      (<a href="results.html#stepnotslope">数値結果 §22</a>)。<br>
+      <strong>書き方の差し替え</strong>: 「次元とともに劣化する」ではなく
+      <strong>「h_dim ≤ 5 では品質を保つ。h_dim=8 で落ちるが、次元そのものの効果とは分離できていない」</strong>。
+      適用条件の記述としてはむしろ強くなる。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-09-09 ⑥</div>
+    <div class="tl-title">次に回すもの — 段差の位置を挟み込む</div>
     <p class="small">
       計算資源は律速ではない(実測で h8 × 10 seeds が約 45 分、h5 が約 25 分。
       この規模では MPS より CPU 多並列が速い)。律速は実装と解析の人時なので、
-      人時を優先順に配る。④ でゲージと閾値が落ちたので、残る仮説は<strong>連言モデル</strong>と
-      <strong>「不定性は m² で増えるのに拘束は O(m) しかない」</strong>の 2 つ:
-      ① <strong>num_domains を 12 → 24</strong>(h_dim=8 固定)。識別圧を増やす操作なので、
-      後者が正しければ効くはず。残った仮説の直接検定で 1.5 時間程度、
-      ② seed ごとに p を出して連言モデルと照合し<strong>過分散をチェック</strong>(追加学習ゼロ)、
-      ③ 見落とし / 余分を真値の大きさ別(1.0 / 0.6 / 0.4 / 0.2)に分解(同)、
-      ④ 交絡の分離 — topk を h_dim から独立に振る(8/12/16/24)、hidden 256 を lr 4e-3・2e-3 で追試。<br>
-      学習側の <code>scale_loss</code> 有効化は<strong>優先度を下げてよい</strong> —
-      ゲージ比が 2.0 未満で固定されている以上、d を固定しても評価は動かない。<br>
+      人時を優先順に配る。⑤ で劣化が<strong>段差</strong>だと分かったので、その位置を挟み込むのが最優先:
+      ① <strong>h_dim=6, 7 を hidden_dim=64 固定で埋める</strong>(比 4、nl28、各 10 seeds)。
+      h_dim=5 が約 25 分なので<strong>2 水準で 1 時間程度</strong>。段差か傾きかが決まり、
+      段差ならその位置が犯人を名指しする、
+      ② <strong>topk を h_dim から独立に振る</strong>(h_dim=8 で 8/12/16/24)。
+      <code>topk = h_dim</code> は Uᵀ を k 座標に制限した写像が R<sup>m</sup> を張る臨界値で余裕ゼロ、
+      ③ <strong>hidden_dim を h_dim ごとに最適化</strong>して 3 水準を引き直し、容量の寄与を除いた
+      「純粋な次元の効果」を出す、
+      ④ seed ごとに p を出して連言モデルと照合し<strong>過分散をチェック</strong>(追加学習ゼロ)。<br>
+      <strong>取り下げたもの</strong>: <code>num_domains</code> 12 → 24(⑤ で SV 余裕が犯人でないと判明)、
+      学習側の <code>scale_loss</code> 有効化(④ でゲージ比が 2.0 未満と判明したので評価は動かない)。<br>
       並行してコストゼロの確認 2 件: <code>docs/papers/先行研究.pdf</code> の現物で Song の合成実験に
       SHD / F1 があるか(<strong>HTML 要約が「辞書アンカー仮定なし」と出ており、リポジトリの
       <code>定式化.md</code> §9 の記述と食い違う</strong>)、および SASA の定理の強さ。

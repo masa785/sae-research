@@ -287,6 +287,28 @@
     スケール方向の不定性は次元とともに悪化していない。
     なお d の絶対値は <span class="num">0.076–0.19</span> で、2026-07-21 に h_dim=3 で見た
     「ĥ のスケールは真の h の約 1/10」が次元を上げても変わらないことも確認できた。</li>
+  <li><span class="h">構造復元は次元とともに(単調に)劣化する</span> —
+    <strong>単調ではなかった(2026-09-09)</strong>。2026-09-06 の「支配的要因は次元」は
+    <strong>SHD ベースの順位相関</strong>で判定していたが、SHD=0 の連言長はエッジ数 2m とともに
+    単調に増えるので、品質の劣化と要求本数の増加を分離できていなかった。
+    床効果を持たないエッジ単位 F1 で検定し直すと、比 4 の 3 水準は
+    <span class="num">0.938</span>(h_dim=3)→ <span class="num">0.948</span>(h_dim=5)→
+    <span class="num">0.719</span>(h_dim=8)で、
+    <strong>h_dim=3 → 5 は差なし</strong>(Mann-Whitney <span class="num">p = 0.3884</span>、むしろ微増)、
+    <strong>h_dim=5 → 8 だけが有意</strong>(<span class="num">p = 0.0001</span>)。
+    SHD=0 の <span class="num">6/10 → 4/10</span> は連言効果だけで説明できる
+    (<span class="num">0.94<sup>6</sup> = 0.68</span> → <span class="num">0.95<sup>10</sup> = 0.59</span>)。
+    <strong>劣化は傾きではなく段差</strong>で、しかもその位置は hidden_dim が不足に転じる点と一致する
+    (h_dim=8 で 64 → 128 にすると F1 <span class="num">0.719 → 0.810</span>)。
+    正しい言い方は「h_dim ≤ 5 では品質を保つ。h_dim=8 で落ちるが、次元そのものの効果とは
+    分離できていない」(<a href="results.html#stepnotslope">数値結果 §22</a>)。</li>
+  <li><span class="h">num_domains が h_dim=8 のみ 12 という交絡は解消できない</span> —
+    <strong>実データで否定できた(2026-09-09)</strong>。SV 条件の余裕(必要数 m+1 に対する比)は
+    h_dim=3 が <span class="num">2.00</span>、<strong>h_dim=5 と 8 はどちらも
+    <span class="num">1.33</span> で同じ</strong>なのに、F1 は <span class="num">0.948</span> 対
+    <span class="num">0.719</span> と大きく違う。絶対数で読めば h_dim=8 の方が多い(12 &gt; 8)ので
+    識別圧はむしろ強いはずだが、実際は逆に悪い。<strong>どちらの読み方でも h5 → h8 の落下を説明しない</strong>ので、
+    <strong>SV 条件のドメイン数は犯人ではない</strong>。追加計算ゼロで閉じた。</li>
   <li><span class="h">SHD の閾値 0.1 が悪いだけ</span> — <strong>違う(2026-09-09)</strong>。
     真の台を固定した(<code>true_threshold=0</code>)閾値スイープで、h_dim=8 の SHD 中央値は
     <span class="num">0.05–0.3</span> の全域で <span class="num">7.5–8.5</span> と<strong>ほぼ平坦</strong>。
