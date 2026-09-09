@@ -24,7 +24,7 @@
 <main class="wrap">
 
 <div class="page-head">
-  <div class="eyebrow">2026-08-04 時点</div>
+  <div class="eyebrow">2026-08-04 時点(+ 2026-09-09 の再検討を反映)</div>
   <h1>非線形 GCL-SAE の同定可能性 — 研究の現在地</h1>
   <p class="lede">
     SAE による LLM 内部表現の分解と因果表現学習を統合し、非線形エンコーダの下でも
@@ -457,9 +457,30 @@
         <td><span class="badge done">完了</span></td>
       </tr>
       <tr>
+        <td>評価側の再解析(2026-09-09)</td>
+        <td><strong>「完全復元には表現の質とは別の壁がある」の推論が成立していなかった</strong>。
+          SHD=0 は全エッジ同時正解の連言事象で、F1 0.81 なら成功確率 0.81<sup>16</sup> ≈ 0.03、
+          10 seeds で 0/10 は当然(その確率 0.70–0.85)。<br>
+          評価の等価類のズレ(<code>align_signs</code> が ĥ = D P h の大きさ |d_i| を補正しないまま
+          固定閾値 0.1 を当てていた)は<strong>実装を直して測り、否定された</strong> —
+          ゲージ比は 1.454(h_dim=3)→ 1.613(h_dim=8)で次元とともにほぼ増えず、
+          補正しても SHD は改善しない。閾値スイープも h_dim=8 では 0.05–0.3 で平坦で、
+          <strong>どこで切っても直らない = 構造が本当に違う</strong>
+          (<a href="results.html#gauge">数値結果 §21</a>)</td>
+        <td><span class="badge done">完了</span></td>
+      </tr>
+      <tr>
+        <td>残った 2 つの仮説の切り分け</td>
+        <td><strong>連言モデル</strong>(過分散チェックが未実施)と
+          <strong>「不定性は m² で増えるのに拘束は O(m) しかない」</strong>。
+          後者は <code>num_domains</code> を 12 → 24 に増やして改善するかで直接叩ける。
+          あわせて「次元の効果」の交絡(topk = h_dim / num_domains(8, 8, 12)/ lr 据え置き)を分離する</td>
+        <td><span class="badge active">次の一手</span></td>
+      </tr>
+      <tr>
         <td>Phase C</td>
         <td>実 LLM(pythia-160m)への適用。実データでの補助変数 u の設計が鍵</td>
-        <td><span class="badge active">次の一手</span></td>
+        <td><span class="badge todo">評価の点検後</span></td>
       </tr>
     </tbody>
   </table>
@@ -487,7 +508,8 @@
 
 <footer class="foot">
   数値はすべて実測値。一次資料は <code>docs/RESEARCH_LOG.md</code> と <code>results/synthetic/</code>。
-  本ページは 2026-08-04 までの内容を反映。
+  本ページの数値は 2026-08-04 までの内容を反映(2026-09-04 / 09-06 / 09-08 のスケール・容量実験は未反映)。
+  残タスクと発見は 2026-09-09 まで反映済み。
 </footer>
 
 </main>

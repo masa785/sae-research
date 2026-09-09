@@ -271,7 +271,32 @@
   <li><span class="h">burn-in 長が足りない</span> — length 10 は悪化、20 は MCC 0.717 まで崩壊。
     劣化も消えず最良点が後ろ倒しになるだけ。length = 5 が最良。</li>
   <li><span class="h">評価指標のスケール不定性</span> — 成分ごとのスケール比は実在する(max/min 1.49)が、
-    補正しても誤差の 14% しか説明できない。残りは本物の推定誤差。</li>
+    補正しても誤差の 14% しか説明できない。残りは本物の推定誤差。
+    <strong>【2026-09-09 に射程を限定】</strong>この否定が言えるのは<strong>連続量 B_err+M_err への寄与</strong>、
+    しかも <strong>h_dim=3</strong> での話。SHD は 2026-07-26 導入なので当時は存在せず、
+    <strong>閾値 0.1 での二値判定には適用されていない</strong>(真のエッジは 0.2 なので比が 2 倍ずれると消える。
+    観測された 1.49 は 2 倍に届いていないが、ゲージ比の本数は m(m−1) で h_dim=3 の 6 本に対し h_dim=8 は 56 本)。
+    <strong>【2026-09-09 に SHD でも決着・否定】</strong>評価を等価類に対して不変にする補正
+    (<code>metrics.fix_gauge</code>、ĥ = D P h の D を推定して割り戻す)を実装し、
+    h_dim=3 / h_dim=8 の各 10 ラン を追加学習なしで再評価した。
+    ゲージ比は <span class="num">1.454</span>(h_dim=3)→ <span class="num">1.613</span>(h_dim=8)と
+    <strong>次元とともにほとんど増えず</strong>、2.0(真値 0.2 のエッジを閾値 0.1 未満へ押し下げるのに必要な比)を
+    超えたのは<strong>両次元とも 1/10 の seed だけ</strong>。補正しても SHD は改善せず
+    (h_dim=8 は中央値 <span class="num">8 → 9</span> とむしろ悪化、SHD=0 は 0/10 のまま)。
+    <strong>ゲージ比が m(m−1) で増えるという予測が外れた</strong>のが決定的で、
+    スケール方向の不定性は次元とともに悪化していない。
+    なお d の絶対値は <span class="num">0.076–0.19</span> で、2026-07-21 に h_dim=3 で見た
+    「ĥ のスケールは真の h の約 1/10」が次元を上げても変わらないことも確認できた。</li>
+  <li><span class="h">SHD の閾値 0.1 が悪いだけ</span> — <strong>違う(2026-09-09)</strong>。
+    真の台を固定した(<code>true_threshold=0</code>)閾値スイープで、h_dim=8 の SHD 中央値は
+    <span class="num">0.05–0.3</span> の全域で <span class="num">7.5–8.5</span> と<strong>ほぼ平坦</strong>。
+    <strong>どこで切っても直らない = 構造が本当に違う</strong>。
+    h_dim=3 では 0.05–0.1 で SHD=0 になり 0.15 以上で悪化するので、
+    <strong>現行の 0.1 という選択自体は妥当</strong>だったと確認できた。<br>
+    実装上の教訓: 最初のスイープは<strong>真値も同じ閾値で二値化していた</strong>ため、閾値を
+    w_inst = 0.2 以上に振ると真のエッジが目標グラフから消えて数字が良く見えていた
+    (「閾値 0.3 なら SHD 2」)。2026-08-04 の「計算量の参照線が不公平だった」と同型の失敗で、
+    <strong>比較の片側だけを動かしていないか毎回確認する</strong>。</li>
   <li><span class="h">ĥ と h の関係が非線形に歪んでいる</span> — 線形当てはめの R² = 0.999 で、
     非線形歪みは無視できる。</li>
   <li><span class="h">ドメイン変調が弱いから混合が残る</span> — スケール範囲を広げると GCL 損失は下がる
@@ -397,6 +422,30 @@
     密度比推定のバイアスより勾配信号の強さが勝っていると解釈する。
     現行(除外あり)を維持し、感度を数値で開示する。
   </li>
+  <li><span class="h">完全復元には「表現の質とは別の壁」がある</span> — <strong>推論が成立していなかった(2026-09-09)</strong>。
+    根拠は「表現の質を上げる独立な 2 介入(比 4→1、hidden 64→128)がどちらも SHD=0 を 0/10 のままにした」だったが、
+    <strong>SHD=0 は全エッジ同時正解の連言事象</strong>なので、エッジ単位精度 <span class="num">p</span> とエッジ数
+    <span class="num">n</span> から <span class="num">P(SHD=0) ≈ p<sup>n</sup></span> が予測できる。
+    h_dim=3 は <span class="num">0.938<sup>6</sup> = 0.60–0.68</span> に対し実測 <span class="num">6/10</span>、
+    h_dim=8 は <span class="num">0.81<sup>16</sup> = 0.03</span> に対し実測 <span class="num">0/10</span> で、
+    <strong>どの水準でも棄却されない</strong>。h_dim=8 の 10 seeds における SHD=0 の期待本数は
+    <span class="num">0.28</span> 本、0/10 が出る確率は <span class="num">0.70–0.85</span>。
+    hidden 64→128 は成功確率を <span class="num">0.0007 → 0.028</span> と <strong>40 倍</strong>上げているのに、
+    この指標では両方 0/10 にしか見えない。つまり観測されたのは<strong>壁ではなく検出力ゼロ</strong>。
+    ただし<strong>壁が無いことが示されたわけではない</strong>(誤りの独立性=過分散チェックが未実施)。
+    <strong>教訓: 床効果のある二値指標で介入を評価しない</strong>。</li>
+  <li><span class="h">TopK と <code>z = Uh</code> は原理的に両立しない</span> — <strong>現行実装では成立しない(2026-09-09)</strong>。
+    再構成は <code>decode(h)</code> で h からしか復元せず、<code>z_sparsity_loss</code> は真値と無関係なので、
+    <strong>ẑ はどの損失とも真の z を突き合わせていない</strong>。モデルが要求するのは ẑ ∈ range(U) ではなく
+    ẑU ≈ h だけで、<code>topk = h_dim</code> なら任意のサポート S に対し U_S は generically 正則だから h は表現可能。
+    <span class="num">{k-疎} ∩ range(U) = {0}</span> は真だが<strong>モデルの制約になっていない</strong>。
+    さらに <code>topk_sparsify</code> は <code>topk &gt;= z_dim</code> で素通しするので<strong>比 1 は TopK 撤去条件そのもの</strong>で、
+    それでも h_dim=8 は 0/10。旧スケール実験の h_dim=8(<strong>線形混合</strong>、MCC <span class="num">0.9797</span> /
+    F1 <span class="num">0.774</span>)でも 0/10 なので、<strong>混合が線形でエンコーダの反転が自明でも壁は消えていない</strong>。
+    → 主張するなら (a) TopK 境界で ẑ が跳ぶため推定エンコーダが微分同相でなく定理の仮説クラス外、
+    (b) <span class="num">1/σ_min(U_S)</span> の条件数と「悪条件なサポートほど選ばれやすい」正のフィードバック、
+    のいずれかに書き換える必要がある。なお SASA(arXiv:2606.06333)が「要素ごと疎性は部分空間構造とミスマッチ」を
+    定理付きで既に主張している可能性があり、<strong>新規性の確認が先</strong>。</li>
 </ul>
 </section>
 
@@ -468,6 +517,60 @@
       過完備 SAE を使う理由を実証できていない。<br>
       なお交絡(比 1 では TopK も無効になる)は分離済みで、主因は過完備度、
       TopK の有無は副次的(<a href="results.html#overcomplete">数値結果 §16</a>)。
+    </p>
+  </div>
+  <div class="card">
+    <h3>評価が同定の等価類に対して不変でない(2026-09-09 提起 → 同日決着)</h3>
+    <p class="small">
+      同定が保証するのは <span class="num">ĥ = D P h</span> まで。したがって
+      <span class="num">M̂[i,j] = (d_j/d_i)·M[i,j]</span> だが、<code>align_signs</code> は
+      <strong>符号 sign(D) のみ補正し大きさ |d_i| は未補正</strong>のまま
+      <code>compute_shd(..., threshold=0.1)</code> に渡している。
+      ε の分散を 1 に留める <code>scale</code> 損失も<strong>係数 0.0 で無効</strong>なので、d は学習でも固定されない。
+      真の M の非零成分は全て <span class="num">0.2</span>、閾値は <span class="num">0.1</span> なので、
+      <strong>スケール比が 2 倍ずれた 1 ペアだけでそのエッジが見落としになる</strong>。
+      ゲージ比の本数は <span class="num">m(m−1)</span> で次元とともに増え、
+      <strong>MCC はスケール不変なのでこのズレは既存指標に一切映らない</strong>。
+      「MCC は高いのに SHD が悪い」と「次元とともに悪化する」の両方を説明しうる、という筋だった。<br>
+      <strong>測ったところ否定された。</strong>補正(<code>metrics.fix_gauge</code>)を実装して 20 ラン を
+      再評価すると、ゲージ比は <span class="num">1.454</span>(h_dim=3)→ <span class="num">1.613</span>(h_dim=8)で
+      <strong>次元とともにほとんど増えず</strong>、補正しても SHD は改善しない
+      (h_dim=8 は中央値 <span class="num">8 → 9</span>)。閾値スイープも h_dim=8 では
+      <span class="num">0.05–0.3</span> で平坦。詳細は<a href="#rejected">否定した仮説</a>と
+      <a href="results.html#gauge">数値結果 §21</a>。<br>
+      <strong>実装は残す</strong> — 評価が等価類に不変であるべきなのは結果が動くかとは独立の正しさの問題で、
+      生の値と並べて出力する形にした。「補正しても変わらない」ことは
+      <strong>現行の SHD 報告が頑健である証拠</strong>として使える。
+    </p>
+  </div>
+  <div class="card">
+    <h3>「次元の効果」が 3 つの量と交絡している(2026-09-09)</h3>
+    <p class="small">
+      h_dim を上げたとき、同時に変わっているものが 2 つある。
+      <strong>topk が h_dim にベタ付け</strong>(3→3, 5→5, 8→8。<span class="num">k = m</span> は
+      Uᵀ を k 座標に制限した写像が R<sup>m</sup> を張る臨界値で<strong>余裕ゼロ</strong>)、
+      <strong>num_domains</strong> は h_dim=3/5 で 8、h_dim=8 で 12 なので、必要数 m+1 に対する余裕が
+      <span class="num">2.0 → 1.6 → 1.33</span> 倍と<strong>次元とともに痩せている</strong>。
+      加えて容量スイープ(hidden 64/128/256)は <code>lr = 8e-3</code> を据え置いており、
+      Adam の最適 lr は幅にほぼ反比例するので 256 では過大。
+      MCC <span class="num">0.7208 ± 0.168</span> という分散の大きさは、容量過剰ではなく
+      <strong>最適化不安定の指紋</strong>という別解釈が立つ。
+      → topk を h_dim から独立に振る / num_domains を 12→24 / hidden 256 を lr 4e-3・2e-3 で追試、で分離できる。
+    </p>
+  </div>
+  <div class="card">
+    <h3>「SAE」の看板を維持するか(2026-09-09、未決)</h3>
+    <p class="small">
+      現行実装は、最良条件の比 1 では <strong>TopK が恒等写像</strong>(<code>topk &gt;= z_dim</code> で素通し)、
+      <strong>U は真値を <code>register_buffer</code> で固定</strong>して学習しておらず、
+      <strong>デコーダは z ではなく h から復元</strong>する。つまり辞書学習も疎符号からの復元もしていない。
+      選択肢は 3 つで決着していない ——
+      (i) 看板を降ろし「非線形因果表現学習 + GCL」で通す(理論変更が不要で期限内に現実的)、
+      (ii) デコーダを z 側に付け替えて本物にする(正方ヤコビアンの議論に触る)、
+      (iii) <code>x → 過完備 SAE → 疎コード s → 線形読み出し W → h</code> の 2 段構成にする
+      (Phase C の動機はむしろ強まるが、10 月の原稿には間に合わない)。<br>
+      文献側の示唆: 「SAE + 因果グラフ」自体は既にあるが<strong>識別可能性の主張を伴うものは見当たらない</strong>ので、
+      看板は「SAE」より<strong>「識別可能性保証」</strong>に置く方が安全。
     </p>
   </div>
 </div>

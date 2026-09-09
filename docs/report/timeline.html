@@ -47,6 +47,7 @@
     <li><a href="#d0802">2026-08-02: L1 への回答が完成し、A8 の必要性も実証</a></li>
     <li><a href="#d0804">2026-08-04: 負例サンプリングの決着</a></li>
     <li><a href="#d0804b">2026-08-04(続き): 過完備度が高次元での劣化の原因と判明</a></li>
+    <li><a href="#d0909">2026-09-09: 高次元失敗の再検討 — 「壁」の根拠が崩れ、評価側の説明も否定された</a></li>
   </ol>
 </div>
 
@@ -1085,6 +1086,120 @@ Phase A の最後の関門「エンコーダ込みでの GCL 必要性の実証�
       <strong>1 コマンドで全て作り直せる</strong>ことを実行して確認済み。
     </p>
   </div>
+</div>
+</section>
+
+<section>
+<h2 id="d0909">2026-09-09: 高次元失敗の再検討 — 「壁」の根拠が崩れ、評価側の説明も否定された</h2>
+<div class="timeline">
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-09-09</div>
+    <div class="tl-title">「表現の質とは別の壁がある」の推論が成立していなかった</div>
+    <p class="small">
+      <strong>課題</strong>: 2026-09-08 に「失敗はエンコーダ側で確定」「TopK と <code>z = Uh</code> は原理的に両立しない」
+      「表現の質を上げる独立な 2 介入がどちらも SHD=0 を 0/10 のままにしたので別の壁がある」と結論した一方、
+      同日の続報で「SHD=0 という評価はミスリード、DoD を見直せ」とも結論しており、
+      <strong>SHD=0 を追うのか降ろすのかが未決のまま</strong>だった。<br>
+      <strong>手順</strong>: 役割の異なる 4 体の研究者エージェント(発想 / 批判 / 実験 / 文献。
+      いずれも読み取り専用ツールのみ)に、互いの意見を見せずに<strong>独立に</strong>同じ議題を検討させた。
+      相互批判ラウンドは実施していないので、以下の一致は<strong>独立到達の一致</strong>。
+      各エージェントが挙げたコード上の事実は記録前に全件を直接確認した。<br>
+      <strong>結果</strong>: 3 体が独立に<strong>連言モデル</strong>へ到達した。SHD=0 は全エッジ同時正解なので
+      <span class="num">P(SHD=0) ≈ p<sup>n</sup></span> で予測でき、h_dim=3 は <span class="num">0.60–0.68</span> 対
+      実測 <span class="num">6/10</span>、h_dim=8 は <span class="num">0.017–0.034</span> 対 <span class="num">0/10</span> と
+      <strong>どの水準でも棄却されない</strong>。h_dim=8 の 10 seeds での SHD=0 期待本数は <span class="num">0.28</span> 本で、
+      0/10 が出る確率は <span class="num">0.70–0.85</span>。hidden 64→128 は成功確率を <strong>40 倍</strong>
+      上げているのに、この指標では両方 0/10 にしか見えない。<br>
+      <strong>言えたこと</strong>: 観測されたのは壁ではなく<strong>検出力ゼロ</strong>。
+      ただし壁が無いことが示されたわけではない(過分散チェックが未実施)。
+      <strong>床効果のある二値指標で介入を評価しない</strong>、が教訓。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-09-09 ②</div>
+    <div class="tl-title">評価が同定の等価類に不変でない — 3 体が独立に同じコード箇所を指摘</div>
+    <p class="small">
+      同定が保証するのは <span class="num">ĥ = D P h</span> までなので
+      <span class="num">M̂[i,j] = (d_j/d_i)·M[i,j]</span> だが、<code>align_signs</code> は
+      <strong>符号のみ補正し大きさ |d_i| を未補正</strong>のまま固定閾値 <span class="num">0.1</span> に渡している。
+      ε の分散を 1 に留める <code>scale</code> 損失も<strong>係数 0.0 で無効</strong>。真の M の非零成分は全て
+      <span class="num">0.2</span> なので、<strong>スケール比が 2 倍ずれた 1 ペアでそのエッジが消える</strong>。
+      ゲージ比の本数は <span class="num">m(m−1)</span> で次元とともに増え、
+      <strong>MCC はスケール不変なのでこのズレが既存指標に映らない</strong>。<br>
+      ただしこの仮説は 2026-07-21 に一度否定されている(比 max/min <span class="num">1.49</span>、
+      補正しても誤差の 14% しか説明できない)。<strong>当時の射程は h_dim=3 かつ連続量 B_err+M_err</strong> で、
+      SHD は 2026-07-26 導入なので閾値判定には適用されていない。
+      → <strong>h_dim=8 でゲージ比を測り直すのが最初の一手</strong>(2 倍未満なら即座に否定できる)。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-09-09 ③</div>
+    <div class="tl-title">機構仮説「TopK と z=Uh は両立しない」は現行実装では成立しない</div>
+    <p class="small">
+      再構成は <code>decode(h)</code> で h からしか復元せず <code>z_sparsity_loss</code> は真値と無関係なので、
+      <strong>ẑ はどの損失とも真の z を突き合わせていない</strong>。要求されているのは ẑ ∈ range(U) ではなく
+      ẑU ≈ h だけで、<code>topk = h_dim</code> なら任意サポートで h は表現可能。
+      さらに <code>topk_sparsify</code> の素通し条件から<strong>比 1 は TopK 撤去条件そのもの</strong>で、
+      それでも h_dim=8 は 0/10。旧スケール実験の h_dim=8(<strong>線形混合</strong>、MCC
+      <span class="num">0.9797</span> / F1 <span class="num">0.774</span>)でも 0/10。
+      <strong>混合が線形でも壁は消えていない</strong>ので、設計選択肢 C(TopK 撤去)は何も買わない公算が高い。<br>
+      文献側では SASA(arXiv:2606.06333)が「要素ごと疎性は部分空間構造とミスマッチ」を
+      <strong>定理付きで既に主張している可能性</strong>があり、新規性の確認が先。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-09-09 ④</div>
+    <div class="tl-title">評価側の説明は 2 つとも否定 — ゲージも閾値も犯人ではなかった</div>
+    <p class="small">
+      <strong>課題</strong>: 上の②を実際に確かめる。<br>
+      <strong>手順</strong>: <code>metrics.fix_gauge</code>(ĥ = D P h の D を座標ごとの標準偏差比から推定して
+      割り戻す)と、真の台を固定した閾値スイープ(<code>compute_shd(..., true_threshold=0)</code>)を実装。
+      合成データで既知のゲージ(比 10)からの復元を機械精度で確認したうえで、
+      h_dim=3 / h_dim=8 の各 10 ラン を <code>eval_from_checkpoint.py</code> で再評価した
+      (<strong>追加学習ゼロ</strong>、学習側は不変、生の値も並べて保存)。<br>
+      <strong>結果</strong>: ゲージ比は <span class="num">1.454</span>(h_dim=3)→
+      <span class="num">1.613</span>(h_dim=8)で<strong>次元とともにほとんど増えず</strong>、
+      2.0 超えは両次元とも <span class="num">1/10</span>。補正しても SHD は改善せず
+      (h_dim=8 は中央値 <span class="num">8 → 9</span>、SHD=0 は 0/10 のまま)。
+      閾値スイープも h_dim=8 では <span class="num">0.05–0.3</span> で
+      <span class="num">7.5–8.5</span> と平坦。<br>
+      <strong>言えたこと</strong>: <strong>どこで切っても直らない = 構造が本当に違う</strong>。
+      「比が m(m−1) 本あるから次元で悪化する」という予測が外れたので、
+      <strong>スケール方向の不定性は次元とともに悪化していない</strong>。
+      既定閾値 0.1 も h_dim=3 では最適点で、選択自体は妥当だった。
+      実装は正しさの問題として残す(<a href="results.html#gauge">数値結果 §21</a>)。<br>
+      <strong>実装上の教訓</strong>: 最初のスイープは真値も同じ閾値で切っていたため、
+      閾値を w_inst 以上に振ると真のエッジが目標から消えて数字が良く見えていた。
+      2026-08-04 の「参照線が不公平だった」と同型で、
+      <strong>比較の片側だけを動かしていないか毎回確認する</strong>。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-09-09 ⑤</div>
+    <div class="tl-title">次に回すもの — 残った 2 つの仮説</div>
+    <p class="small">
+      計算資源は律速ではない(実測で h8 × 10 seeds が約 45 分、h5 が約 25 分。
+      この規模では MPS より CPU 多並列が速い)。律速は実装と解析の人時なので、
+      人時を優先順に配る。④ でゲージと閾値が落ちたので、残る仮説は<strong>連言モデル</strong>と
+      <strong>「不定性は m² で増えるのに拘束は O(m) しかない」</strong>の 2 つ:
+      ① <strong>num_domains を 12 → 24</strong>(h_dim=8 固定)。識別圧を増やす操作なので、
+      後者が正しければ効くはず。残った仮説の直接検定で 1.5 時間程度、
+      ② seed ごとに p を出して連言モデルと照合し<strong>過分散をチェック</strong>(追加学習ゼロ)、
+      ③ 見落とし / 余分を真値の大きさ別(1.0 / 0.6 / 0.4 / 0.2)に分解(同)、
+      ④ 交絡の分離 — topk を h_dim から独立に振る(8/12/16/24)、hidden 256 を lr 4e-3・2e-3 で追試。<br>
+      学習側の <code>scale_loss</code> 有効化は<strong>優先度を下げてよい</strong> —
+      ゲージ比が 2.0 未満で固定されている以上、d を固定しても評価は動かない。<br>
+      並行してコストゼロの確認 2 件: <code>docs/papers/先行研究.pdf</code> の現物で Song の合成実験に
+      SHD / F1 があるか(<strong>HTML 要約が「辞書アンカー仮定なし」と出ており、リポジトリの
+      <code>定式化.md</code> §9 の記述と食い違う</strong>)、および SASA の定理の強さ。
+    </p>
+  </div>
+
 </div>
 </section>
 

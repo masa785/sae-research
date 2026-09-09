@@ -33,7 +33,7 @@ import torch
 import wandb
 
 from gcl_sae.data import generate_synthetic_data
-from gcl_sae.metrics import align_signs, compute_shd
+from gcl_sae.metrics import align_signs, compute_shd, fix_gauge, shd_threshold_sweep
 from utils import compute_mcc, create_matrix_figure
 
 
@@ -172,6 +172,27 @@ def run_lingam_postprocess(model, cfg, B, M, A, U, device, wandb_run, wandb_mode
     shd_lingam = compute_shd(np.abs(B_lingam_corrected), np.abs(M_lingam_corrected), B, M,
                              threshold=cfg.shd_threshold)
 
+    # ゲージ補正版(2026-09-09 追加): 上の shd_mcc は置換しか補正しておらず、同定が残す
+    # もう一つの自由度 D(ĥ = D P h の対角スケール)を放置したまま固定閾値で二値化している。
+    # M̂[i,j] = (d_i/d_j)·M[i,j] なので、ある座標対のスケールが 2 倍ずれるだけで
+    # 真値 0.2 のエッジが閾値 0.1 を割って「見落とし」になる。MCC はスケール不変なので
+    # このズレは既存指標に映らない。d を推定して割り戻した版を併記する(詳細は metrics.fix_gauge)。
+    # 注: これは評価の等価類を正す操作であり、学習側は一切変えていない。
+    #     生の shd_mcc も従来どおり残すので、両方を並べて報告すること。
+    h_true_aligned = h_flat_final
+    h_est_aligned = h_hat_flat_final[mcc_dict_final["col_ind"]]
+    gauge = fix_gauge(B_mcc_corrected, M_mcc_corrected, h_true_aligned, h_est_aligned)
+    shd_mcc_gauged = compute_shd(np.abs(gauge["B_regauged"]), np.abs(gauge["M_regauged"]),
+                                 B, M, threshold=cfg.shd_threshold)
+    signed_mcc_gauged = align_signs(gauge["B_regauged"], gauge["M_regauged"], B, M)
+
+    # 閾値スイープ: 「構造が違う」のか「切る位置が悪い」のかを分ける
+    sweep_thresholds = [0.02, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3]
+    sweep_raw = shd_threshold_sweep(np.abs(B_mcc_corrected), np.abs(M_mcc_corrected),
+                                    B, M, sweep_thresholds)
+    sweep_gauged = shd_threshold_sweep(np.abs(gauge["B_regauged"]), np.abs(gauge["M_regauged"]),
+                                       B, M, sweep_thresholds)
+
     print("\n" + "-" * 60)
     print("比較: MCCベース置換補正 vs LiNGAMベース置換補正")
     print("-" * 60)
@@ -180,6 +201,22 @@ def run_lingam_postprocess(model, cfg, B, M, A, U, device, wandb_run, wandb_mode
           f" {shd_mcc['shd_B']:>7d} {shd_mcc['shd_M']:>7d} {shd_mcc['shd_total']:>7d}")
     print(f"{'LiNGAMベース':20s} {B_err_lingam:>10.4f} {M_err_lingam:>10.4f} {B_err_lingam+M_err_lingam:>10.4f}"
           f" {shd_lingam['shd_B']:>7d} {shd_lingam['shd_M']:>7d} {shd_lingam['shd_total']:>7d}")
+    print(f"{'MCC+ゲージ補正':20s} {signed_mcc_gauged['B_err']:>10.4f} {signed_mcc_gauged['M_err']:>10.4f}"
+          f" {signed_mcc_gauged['sum_err']:>10.4f}"
+          f" {shd_mcc_gauged['shd_B']:>7d} {shd_mcc_gauged['shd_M']:>7d} {shd_mcc_gauged['shd_total']:>7d}")
+
+    # ゲージ比が w_inst/閾値 を下回っていれば、この補正では原理的に判定は動かない
+    gauge_bound = cfg.w_inst / cfg.shd_threshold
+    print(f"\nゲージ比 max(d)/min(d) = {gauge['gauge_ratio']:.3f}"
+          f"(閾値判定が動きうる下限 w_inst/threshold = {gauge_bound:.2f})")
+    print(f"  d = {['%.3f' % x for x in gauge['gauge_d']]}")
+    if gauge["gauge_ratio"] < gauge_bound:
+        print("  → 比が下限未満なので、スケール不定性では見落としを説明できない")
+
+    print("\n閾値スイープ(SHD 合計):")
+    print(f"  {'threshold':>10s} {'生':>6s} {'ゲージ補正':>10s}")
+    for raw_row, g_row in zip(sweep_raw, sweep_gauged):
+        print(f"  {raw_row['threshold']:>10.3f} {raw_row['shd_total']:>6d} {g_row['shd_total']:>10d}")
 
     mcc_reliable = mcc_dict_final["mcc"] >= cfg.mcc_threshold
     print("\n" + "-" * 60)
@@ -233,6 +270,8 @@ def run_lingam_postprocess(model, cfg, B, M, A, U, device, wandb_run, wandb_mode
         "postprocess/shd_B_mcc": shd_mcc["shd_B"],
         "postprocess/shd_M_mcc": shd_mcc["shd_M"],
         "postprocess/shd_total_lingam": shd_lingam["shd_total"],
+        "postprocess/shd_total_mcc_gauged": shd_mcc_gauged["shd_total"],
+        "postprocess/gauge_ratio": gauge["gauge_ratio"],
     })
     wandb_run_post.finish()
     plt.close(B_lingam_fig); plt.close(M_lingam_fig); plt.close(mcc_fig)
@@ -253,6 +292,13 @@ def run_lingam_postprocess(model, cfg, B, M, A, U, device, wandb_run, wandb_mode
         "final_mcc": float(mcc_dict_final["mcc"]),
         "shd_mcc": shd_mcc,
         "shd_lingam": shd_lingam,
+        # ゲージ補正版(評価の等価類を正した版。生の shd_mcc と必ず並べて報告する)
+        "shd_mcc_gauged": shd_mcc_gauged,
+        "signed_mcc_gauged": {k: v for k, v in signed_mcc_gauged.items()
+                              if k not in ("B_aligned", "M_aligned")},
+        "gauge": {k: v for k, v in gauge.items()
+                  if k not in ("B_regauged", "M_regauged")},
+        "shd_threshold_sweep": {"raw": sweep_raw, "gauged": sweep_gauged},
         "M_err_lingam_direct": M_err_lingam_direct,
         # 符号整合版(同定の等価類の範囲だけで合わせた厳密な誤差)
         "signed_mcc": {k: v for k, v in signed_mcc.items() if k != "B_aligned" and k != "M_aligned"},

@@ -21,10 +21,80 @@ def _binarize(mat, threshold):
     return np.abs(np.asarray(mat, dtype=np.float64)) > threshold
 
 
-def shd_instantaneous(M_est, M_true, threshold=0.1):
-    """瞬間的因果行列 M の SHD(反転を 1 と数える)。"""
+def _conjugate(mat, scales):
+    """diag(s)^-1 @ mat @ diag(s), i.e. ``mat[i, j] * s_j / s_i``."""
+    s = np.asarray(scales, dtype=np.float64)
+    return np.asarray(mat, dtype=np.float64) * (s[None, :] / s[:, None])
+
+
+def fix_gauge(B_est, M_est, h_true, h_est):
+    """Undo the diagonal gauge, mapping the estimated coefficients back to the true scale.
+
+    Identifiability only pins the latents down to ĥ = D P h with D diagonal, so the
+    estimated coefficients inherit that gauge. Writing ĥ_i = d_i h_i and substituting
+    into ĥ_t = M̂ ĥ_t + B̂ ĥ_{t-1} gives
+
+        M̂[i, j] = (d_i / d_j) · M[i, j]        (same for B)
+
+    so comparing M̂ against M entrywise with a *fixed* threshold is **not invariant over
+    the equivalence class**. With true entries at w_inst = 0.2 and a threshold of 0.1, a
+    single coordinate pair whose scales differ by 2x flips a real edge to "missing". The
+    number of such ratios is m(m-1) -- 6 at h_dim=3 but 56 at h_dim=8 -- so the chance
+    that some pair drifts far enough grows with the dimension, while MCC, being
+    correlation based and hence scale invariant, shows nothing.
+
+    Since ``d`` is exactly the unidentifiable part, undoing it is a property of the
+    evaluation, not of the model: ``D^-1 M̂ D`` recovers M up to the sign pattern
+    s_i s_j that :func:`align_signs` already searches over. This mirrors what the
+    postprocessing already does for the permutation, which is the other unidentifiable
+    factor. The true matrices are left untouched, so the threshold keeps its original
+    meaning relative to w_inst.
+
+    Args:
+        B_est, M_est: estimated coefficients, already permutation-aligned to the truth.
+        h_true, h_est: latents shaped (h_dim, n_samples), permutation-aligned, i.e. row i
+            of ``h_est`` is the estimate matched to row i of ``h_true``.
+
+    Returns:
+        dict with the regauged matrices and the gauge diagnostics. ``gauge_ratio``
+        (max d / min d) is the quantity that decides whether this correction can matter
+        at all: the threshold only mislabels an edge once a *pair* of scales differs by
+        w_inst / shd_threshold (2x in the standard setting), so a ``gauge_ratio`` below
+        that bound rules the mechanism out without any further work.
+    """
+    h_true = np.asarray(h_true, dtype=np.float64)
+    h_est = np.asarray(h_est, dtype=np.float64)
+    if h_true.shape != h_est.shape:
+        raise ValueError(f"h_true {h_true.shape} and h_est {h_est.shape} must match")
+
+    sigma = np.std(h_true, axis=1)
+    sigma_hat = np.std(h_est, axis=1)
+    if np.any(sigma <= 0) or np.any(sigma_hat <= 0):
+        raise ValueError("a latent coordinate is constant; cannot fix the gauge")
+
+    # d_i = scale of the estimate relative to the truth; only ratios d_i / d_j matter,
+    # so any global factor cancels in the conjugation below.
+    d = sigma_hat / sigma
+    return {
+        # M̂[i,j] = (d_i/d_j) M[i,j], so dividing it back out is mat[i,j] * d_j / d_i
+        "B_regauged": _conjugate(B_est, d),
+        "M_regauged": _conjugate(M_est, d),
+        "sigma_true": [float(x) for x in sigma],
+        "sigma_est": [float(x) for x in sigma_hat],
+        "gauge_d": [float(x) for x in d],
+        "gauge_ratio": float(d.max() / d.min()),
+    }
+
+
+def shd_instantaneous(M_est, M_true, threshold=0.1, true_threshold=None):
+    """瞬間的因果行列 M の SHD(反転を 1 と数える)。
+
+    `true_threshold` を渡すと真値側だけ別の閾値で二値化する。閾値スイープのように
+    推定側の閾値を w_inst 以上まで振る場合、同じ閾値を真値にも当てると**真のエッジ自体が
+    消えて**問題が勝手に易しくなるため、真値の台は固定しておく必要がある。
+    """
     E = _binarize(M_est, threshold)
-    T = _binarize(M_true, threshold)
+    T = _binarize(M_true, threshold if true_threshold is None else true_threshold)
     h_dim = T.shape[0]
     missing = extra = reversed_ = 0
     for i in range(h_dim):
@@ -43,10 +113,13 @@ def shd_instantaneous(M_est, M_true, threshold=0.1):
             "extra": extra, "reversed": reversed_}
 
 
-def shd_lagged(B_est, B_true, threshold=0.1):
-    """ラグ行列 B の SHD(成分ごとの有無の不一致数)。"""
+def shd_lagged(B_est, B_true, threshold=0.1, true_threshold=None):
+    """ラグ行列 B の SHD(成分ごとの有無の不一致数)。
+
+    `true_threshold` の意味は :func:`shd_instantaneous` と同じ。
+    """
     E = _binarize(B_est, threshold)
-    T = _binarize(B_true, threshold)
+    T = _binarize(B_true, threshold if true_threshold is None else true_threshold)
     missing = int((T & ~E).sum())
     extra = int((E & ~T).sum())
     return {"shd": missing + extra, "missing": missing, "extra": extra}
@@ -94,10 +167,36 @@ def align_signs(B_est, M_est, B_true, M_true):
     }
 
 
-def compute_shd(B_est, M_est, B_true, M_true, threshold=0.1):
-    """B と M の SHD をまとめて返す(合計 shd_total つき)。"""
-    b = shd_lagged(B_est, B_true, threshold)
-    m = shd_instantaneous(M_est, M_true, threshold)
+def shd_threshold_sweep(B_est, M_est, B_true, M_true, thresholds):
+    """SHD as a function of the threshold applied to the *estimate*.
+
+    The default 0.1 is half of w_inst = 0.2, but nothing pins it down beyond that, and
+    weight decay plus the L1 terms shrink M̂ towards the threshold from above. Reporting
+    the curve separates "the structure is wrong" from "the cut is in the wrong place".
+
+    The true support is held fixed (binarised at 0, i.e. exactly its nonzero pattern)
+    while the estimate's threshold is swept. Sweeping both together would silently make
+    the task easier past w_inst, where the true 0.2 entries drop out of the target graph.
+    """
+    out = []
+    for t in thresholds:
+        shd = compute_shd(B_est, M_est, B_true, M_true, threshold=float(t),
+                          true_threshold=0.0)
+        out.append({"threshold": float(t), "shd_total": shd["shd_total"],
+                    "shd_B": shd["shd_B"], "shd_M": shd["shd_M"],
+                    "shd_B_missing": shd["shd_B_missing"], "shd_B_extra": shd["shd_B_extra"],
+                    "shd_M_missing": shd["shd_M_missing"], "shd_M_extra": shd["shd_M_extra"]})
+    return out
+
+
+def compute_shd(B_est, M_est, B_true, M_true, threshold=0.1, true_threshold=None):
+    """B と M の SHD をまとめて返す(合計 shd_total つき)。
+
+    `true_threshold` を渡すと真値側だけ別の閾値で二値化する(:func:`shd_instantaneous` 参照)。
+    既定の None は従来どおり両側とも `threshold` で切るので、既存の呼び出しは不変。
+    """
+    b = shd_lagged(B_est, B_true, threshold, true_threshold)
+    m = shd_instantaneous(M_est, M_true, threshold, true_threshold)
     return {
         "shd_B": b["shd"], "shd_B_missing": b["missing"], "shd_B_extra": b["extra"],
         "shd_M": m["shd"], "shd_M_missing": m["missing"], "shd_M_extra": m["extra"],

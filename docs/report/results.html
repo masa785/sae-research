@@ -56,6 +56,7 @@
     <li><a href="#mixing">混合と損失の直接比較</a></li>
     <li><a href="#sweeps">否定に終わったスイープ</a></li>
     <li><a href="#oracle">オラクル検証(2026-07-19)</a></li>
+    <li><a href="#gauge">評価のゲージ補正と閾値スイープ(2026-09-09、空振り)</a></li>
   </ol>
 </div>
 
@@ -1475,6 +1476,84 @@
   </tbody>
 </table>
 </div>
+</section>
+
+<section>
+<h2 id="gauge">21. 評価のゲージ補正と閾値スイープ(2026-09-09、追加学習ゼロ、各 10 seeds)</h2>
+
+<div class="callout warn">
+  <span class="label">空振り(仮説を否定)</span>
+  同定が保証するのは ĥ = D P h までなので M̂[i,j] = (d_i/d_j)·M[i,j] だが、<code>align_signs</code> は
+  符号しか補正せず、大きさ |d_i| を放置したまま固定閾値 0.1 で二値化していた。真の M の非零成分は
+  w_inst = <span class="num">0.2</span> なので、<strong>スケール比が 2 倍ずれた 1 ペアで真のエッジが消える</strong>。
+  比の本数は m(m−1) で h_dim=3 の 6 本に対し h_dim=8 は 56 本あるため、次元依存の説明になりうると考えた。
+  <strong>測ったところ否定された。</strong>
+</div>
+
+<p class="small">
+  <code>metrics.fix_gauge</code>(座標ごとの標準偏差比 d<sub>i</sub> = std(ĥ<sub>i</sub>)/std(h<sub>i</sub>) を推定して
+  <code>mat[i,j]·d_j/d_i</code> で真値ゲージへ戻す)を実装し、既存チェックポイントを
+  <code>eval_from_checkpoint.py</code> で再評価した。学習側は一切変更していない。
+  真値側は触らないので閾値の意味(0.1 対 w_inst 0.2)は保たれ、残る自由度は
+  <code>align_signs</code> が扱う符号パターンだけになる。
+</p>
+
+<div class="table-wrap">
+<table>
+  <thead><tr>
+    <th>条件</th><th>ゲージ比 平均</th><th>同 最大</th><th>2.0 超え</th>
+    <th>SHD 中央値 生</th><th>SHD 中央値 補正後</th><th>SHD=0 生</th><th>SHD=0 補正後</th>
+  </tr></thead>
+  <tbody>
+    <tr>
+      <td>h_dim=3(主結果)</td>
+      <td class="num">1.454</td><td class="num">2.048</td><td class="num">1/10</td>
+      <td class="num">0.0</td><td class="num">0.0</td><td class="num">7/10</td><td class="num">7/10</td>
+    </tr>
+    <tr>
+      <td>h_dim=8(比 4・1−R² 28.09%・hidden 64)</td>
+      <td class="num">1.613</td><td class="num">2.043</td><td class="num">1/10</td>
+      <td class="num">8.0</td><td class="num">9.0</td><td class="num">0/10</td><td class="num">0/10</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<p class="small">
+  2.0 は真値 0.2 のエッジを閾値 0.1 未満へ押し下げるのに必要な比(w_inst / threshold)。
+  <strong>ゲージ比が次元とともにほとんど増えない</strong>のが決定的で、
+  「比が m(m−1) 本あるから次元で悪化する」という予測が外れた。補正は SHD を改善せず、
+  h_dim=8 では中央値がむしろ 1 悪化する(縮んだ成分だけでなく膨らんだ成分も戻すため、
+  余分なエッジが増える方向にも効く)。<br>
+  副産物: d の絶対値は <span class="num">0.076–0.19</span>。2026-07-21 に h_dim=3 で観測した
+  「ĥ のスケールは真の h の約 1/10」が<strong>次元を上げても変わらない</strong>ことも確認できた。
+</p>
+
+<h3>閾値スイープ(真の台を固定、SHD 合計の中央値)</h3>
+
+<div class="table-wrap">
+<table>
+  <thead><tr>
+    <th>条件</th><th>0.02</th><th>0.05</th><th>0.075</th><th>0.1(既定)</th><th>0.15</th><th>0.2</th><th>0.3</th>
+  </tr></thead>
+  <tbody>
+    <tr><td>h_dim=3</td>
+      <td class="num">2.0</td><td class="num">0.0</td><td class="num">0.0</td>
+      <td class="num"><strong>0.0</strong></td><td class="num">1.0</td><td class="num">1.0</td><td class="num">2.0</td></tr>
+    <tr><td>h_dim=8</td>
+      <td class="num">21.0</td><td class="num">7.5</td><td class="num">8.5</td>
+      <td class="num"><strong>8.0</strong></td><td class="num">7.5</td><td class="num">7.5</td><td class="num">7.5</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p class="small">
+  h_dim=8 は 0.05–0.3 でほぼ平坦で、<strong>どこで切っても直らない = 構造が本当に違う</strong>。
+  h_dim=3 は 0.05–0.1 で SHD=0、0.15 以上で悪化するので<strong>既定 0.1 の選択は妥当</strong>。<br>
+  <strong>実装上の注意</strong>: 真値も同じ閾値で二値化すると、閾値を w_inst = 0.2 以上に振ったとき
+  <strong>真のエッジが目標グラフから消えて数字が良く見える</strong>(最初の実装で「閾値 0.3 なら SHD 2」と出た)。
+  <code>compute_shd(..., true_threshold=0.0)</code> で真の台を固定してある。
+</p>
 </section>
 
 <footer class="foot">
