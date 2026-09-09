@@ -1208,8 +1208,54 @@ Phase A の最後の関門「エンコーダ込みでの GCL 必要性の実証�
     </p>
   </div>
 
-  <div class="tl-item">
+  <div class="tl-item milestone">
     <div class="tl-date">2026-09-09 ⑥</div>
+    <div class="tl-title">先行研究の現物確認 — 差分表の「辞書アンカー」は原典に存在しなかった</div>
+    <p class="small">
+      <strong>課題</strong>: 差分表は中間発表・卒論・10月原稿のすべてで使うのに、Song の仮定も評価指標も
+      <strong>自動要約しか見ておらず一次文献で確認していなかった</strong>。しかもリポジトリ内の記述と
+      要約が食い違っていた。<br>
+      <strong>手順</strong>: <code>docs/papers/先行研究.pdf</code>(38 ページ)を <code>pypdf</code> で全文抽出し、
+      <code>SHD</code> / <code>F1</code> / <code>precision</code> / <code>recall</code> / <code>anchor</code> /
+      <code>triangular</code> を全ページ検索して該当箇所を精読。SASA (arXiv:2606.06333) は abs を取得。<br>
+      <strong>結果</strong>: (1) <strong>Song は SHD も F1 も報告していない</strong>
+      ── 全 38 ページでヒットゼロ、Appendix A.3.2 に「MCC as the primary evaluation metric」、
+      構造復元は Figure 3 の行列可視化のみ。<strong>本研究は先行研究より厳しい報告をしている</strong>ことになる。
+      (2) <strong><code>anchor</code> の出現はゼロ</strong>。実際は A5(M の列サポートの一意性)+ 疎性制約 +
+      M の厳密下三角化で、すべて潜在側の構造条件。
+      (3) SASA の定理は強い形(内在次元 d の特徴に単一方向デコーダを使うとアトム数が d について指数、
+      feature splitting は目的関数が積極的に選ぶ)だが、<strong>部分空間の意味が別物</strong>
+      (概念ごと 対 大域的な m 次元因果座標)なので<strong>先取りはされていない</strong>。<br>
+      <strong>言えたこと</strong>: 差分表 4 ファイル 11 箇所の修正が必要。付記1 末尾の
+      「A8 型の仮定は非線形拡張の固有の代償であり、これは本研究の理論的知見の一つ」は<strong>撤回</strong>。
+      ただし差分は残り、<strong>言い直すと強くなる</strong>(Song は tril を強制するが本研究は課さない、など)。
+      <strong>【要検証】</strong>Song の Corollary 1 の証明(付録に完全版は無い)の要となる一手が、
+      A5 を満たす付記1 の反例で成立していないように読める ── 数値の裏を取るまで原稿には書かない。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-09-09 ⑦</div>
+    <div class="tl-title">方針決定 — 主指標を F1 主体へ、SAE を本物にする</div>
+    <p class="small">
+      <strong>(1) 構造復元の主指標を F1 主体に移す。</strong>SHD 中央値と F1 を主指標、SHD=0 達成率は
+      併記して隠さない。Song との比較には閾値非依存の AUPRC も併用。適用条件は
+      「h_dim ≤ 5 では完全復元、h_dim=8 では部分復元だが従来手法を上回る」と書く。
+      <strong>指標変更の根拠は連言長の分析(指標の数学的性質)であって結果ではない</strong>ので、
+      goalpost moving には当たらない。Song が MCC しか出していない以上、SHD 中央値 + F1 を出すだけで
+      既に先行研究より厳しい。<br>
+      <strong>(2)「SAE」を本物にする。</strong>デコーダを z 側に付け替え(x̂ = Dec(ẑ))、U を学習対象にする
+      (現状は真値を <code>register_buffer</code> で固定)。<strong>含意</strong>: (a) 再構成損失が初めて ẑ 全体を
+      拘束するので <strong>ẑ が真の z の推定量になり、現行実装では成立しないと判定された機構仮説が
+      検証可能な形で復活する</strong>、(b) U が既知でなくなるので<strong>証明の土台(固定 m 次元平面)の
+      見直しが要る</strong>(ただし U の回転自由度は既存の一般化置換の不定性に吸収されうる)、
+      (c) 実装変更後は全実験の引き直しになり <strong>10月原稿には間に合わない公算が高い</strong>
+      ── 10月は現行アーキテクチャ、新設計は卒論本体、という切り分けを推奨。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-09-09 ⑧</div>
     <div class="tl-title">次に回すもの — 段差の位置を挟み込む</div>
     <p class="small">
       計算資源は律速ではない(実測で h8 × 10 seeds が約 45 分、h5 が約 25 分。

@@ -287,6 +287,23 @@
     スケール方向の不定性は次元とともに悪化していない。
     なお d の絶対値は <span class="num">0.076–0.19</span> で、2026-07-21 に h_dim=3 で見た
     「ĥ のスケールは真の h の約 1/10」が次元を上げても変わらないことも確認できた。</li>
+  <li><span class="h">Song の追加仮定は「辞書アンカー(観測側からの固定)」であり、A8 は非線形化の固有の代償</span> —
+    <strong>原典に存在しない記述だった(2026-09-09)</strong>。<code>docs/papers/先行研究.pdf</code> を
+    全文抽出して検索したところ、<strong><code>anchor</code> は 38 ページ中 1 度も出現しない</strong>。
+    実際の追加仮定は <strong>A5</strong>(M の各列が空サポートか、他の列のサポートに現れない添字を持つ)
+    + M への疎性制約で、置換の固定は実務上の <strong>M の厳密下三角化</strong>
+    (「if M is forced to be strictly triangular, the right permutation indeterminacy must match the left one」p.5)。
+    スケール除去は A1 の <span class="num">Σ<sub>ε</sub> = I</span>。<strong>すべて潜在側の構造条件</strong>で、
+    観測側からの固定ではない。したがって「A8 は非線形観測で観測側の固定が働かないための代償」も成立せず、
+    <strong>Song も線形設定で同型の構造仮定を払っている</strong>。<br>
+    さらに、本研究の付記2 が A8 の十分条件として自ら書く「アンカー行(スタック 𝔖 内でその列のみが
+    非ゼロを持つ行)」は、対象を <code>I−M</code> に狭めれば <strong>A5 とほぼ同一</strong>。
+    <strong>差分は消えないが言い直しが要る</strong> ── (1) A8 は瞬間 + 全ラグのスタックにかかる
+    (縮約形は瞬間とラグのトレードオフなので M だけを見る A5 では扱えない)、
+    (2) Song は tril を強制する(= インデックス順 ≡ 因果順序を仮定)が本研究は課さない
+    <strong>(本研究に有利な本物の差)</strong>、(3) 本研究は競合解 145 件で仮定を検証している。<br>
+    <strong>教訓</strong>: 差分表という最も load-bearing な部分を、原典を開かずに書いていた。
+    <strong>先行研究の仮定は一次文献の文字列で確認する</strong>。</li>
   <li><span class="h">構造復元は次元とともに(単調に)劣化する</span> —
     <strong>単調ではなかった(2026-09-09)</strong>。2026-09-06 の「支配的要因は次元」は
     <strong>SHD ベースの順位相関</strong>で判定していたが、SHD=0 の連言長はエッジ数 2m とともに
