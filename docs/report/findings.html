@@ -304,6 +304,22 @@
     <strong>(本研究に有利な本物の差)</strong>、(3) 本研究は競合解 145 件で仮定を検証している。<br>
     <strong>教訓</strong>: 差分表という最も load-bearing な部分を、原典を開かずに書いていた。
     <strong>先行研究の仮定は一次文献の文字列で確認する</strong>。</li>
+  <li><span class="h">num_domains(SV 条件の余裕)が高次元での劣化に効いている</span> —
+    <strong>同一次元の対照で否定(2026-09-12)</strong>。h_dim=7 を固定して <code>num_domains</code> だけを
+    8 → 12 に振った 10 seeds の対応比較で、F1 は <span class="num">0.793</span> 対
+    <span class="num">0.778</span>、<strong>Wilcoxon <span class="num">p = 0.6523</span> = 差なし</strong>
+    (MCC は <span class="num">p = 0.0645</span> と微妙で、表現の質にわずかな影響がある可能性は残る)。
+    さらに決定的なのは、<strong>段差(h_dim=5→6)をまたいで <code>num_domains</code> が 8 のまま
+    変わっていない</strong>こと ── <strong>原因ではありえない</strong>
+    (<a href="results.html#steploc">数値結果 §23</a>)。</li>
+  <li><span class="h">エンコーダ容量(hidden_dim)の不足が段差を作っている</span> —
+    <strong>段差の原因ではない(2026-09-12)</strong>。<code>hidden_dim</code> は h_dim=3/5/6/7/8 のすべてで
+    64 に固定されており、<strong>段差(h_dim=5→6)をまたいで変わっていない</strong>。
+    潜在 1 次元あたりの容量は <span class="num">21 → 13 → 10.7 → 9.1 → 8</span> と
+    <strong>滑らかに減る</strong>のに F1 は段差になるので、滑らかな量から不連続は出にくい。
+    ただし h_dim=8 で 64 → 128 が F1 を <span class="num">0.719 → 0.810</span> に上げた実績はあるので、
+    <strong>容量は効くが段差の原因ではない</strong>という位置づけ。
+    決着させるには h_dim=6 で 64 → 128 を振る(10 seeds、約 25 分)。</li>
   <li><span class="h">構造復元は次元とともに(単調に)劣化する</span> —
     <strong>単調ではなかった(2026-09-09)</strong>。2026-09-06 の「支配的要因は次元」は
     <strong>SHD ベースの順位相関</strong>で判定していたが、SHD=0 の連言長はエッジ数 2m とともに
@@ -338,6 +354,26 @@
     <strong>比較の片側だけを動かしていないか毎回確認する</strong>。</li>
   <li><span class="h">ĥ と h の関係が非線形に歪んでいる</span> — 線形当てはめの R² = 0.999 で、
     非線形歪みは無視できる。</li>
+  <li><span class="h">実データでは「座標系の再現性」で PCA に勝てる(PCA は回転不定だから)</span> —
+    <strong>前提が誤り(2026-09-11)</strong>。PCA の座標系が回転不定なのは<strong>共分散の固有値が
+    縮退・近接している場合</strong>で、通常は座標系まで一意に決まり、split / seed に対しても極めて安定。
+    回転不定性が本質的に効くのは因子分析(varimax)の側。したがって
+    <strong>「座標の再現性で PCA に勝つ」は負け筋</strong>で、実データ章の柱にしてはいけない。
+    正しい対比は「PCA の座標を決める基準(分散最大化)は<strong>データ生成過程と無関係</strong>だが、
+    本手法の基準(非ガウス性 + u によるスケール変調)は生成過程に根ざす」。
+    勝負するなら再現性ではなく<strong>分布シフト下での座標の保存性</strong>だが、
+    u の定義がコーパス構成に依存すると<strong>シフトと u の再定義が区別できず交絡する</strong>ので、
+    u を構成非依存の量(位置など)に取った条件でしか成立しない。<br>
+    実装面の付随事項: 現状 <code>train.py:86-88</code> は <code>set_seed(cfg.seed)</code> 一発で
+    真の混合 A・U・モデル初期化をすべて決めているため、<strong>既存 seeds をまたいだ ĥ の比較は
+    原理的にできない</strong>(データ seed と初期化 seed の分離が要る)。</li>
+  <li><span class="h">観測次元 = 潜在因果次元 m なので、実 LLM では PCA-m 射影が必須工程になる</span> —
+    <strong>実装上は誤り(2026-09-11)</strong>。<code>synthetic/gcl_sae/model.py:47-55</code> の
+    エンコーダは <code>Linear(x_dim, hidden) → Linear(hidden, z_dim)</code> で
+    <strong><code>x_dim</code> と <code>h_dim</code> は独立に指定できる</strong>(768 次元のまま回る)。
+    制約は理論側(A1: f<sub>H</sub> = f∘U : R<sup>m</sup> → R<sup>m</sup>)だけなので、
+    射影は<strong>理論整合のための選択</strong>であって必須ではない。
+    768 のまま回して A1 を単射はめ込みへ緩めるべきと limitation に書く道もある(証明の書き直しは要る)。</li>
   <li><span class="h">ドメイン変調が弱いから混合が残る</span> — スケール範囲を広げると GCL 損失は下がる
     (1.32 → 1.02)のに混合は減らない。[0.3, 2.5] ではむしろ混合が倍増した。</li>
   <li><span class="h">失敗 seed は SV 条件の条件数が悪い</span> — 失敗した s47 の条件数は 3.115 で
@@ -491,6 +527,33 @@
 <section>
 <h2 id="open">6. 未解決の課題</h2>
 <div class="grid cols-2">
+  <div class="card">
+    <h3>実応用の新規性が文献状況に依存する(2026-09-11)</h3>
+    <p class="small">
+      実応用の主軸を<strong>「共起 vs 因果の分離」</strong>に決めた ── SAE 特徴の共起は
+      直接の影響 / モデル内の共通原因(交絡) / 時間遅れの持ち越しを区別しないが、M はこれを分離する。
+      ただし <strong>Song も同じ M を推定している</strong>ので、差分は手法ではなく<strong>使い方</strong>にある。
+      つまり「本手法にしかできない」ではなく<strong>「まだ誰もやっていない」</strong>で、
+      <strong>SAE 特徴の共起分析がどこまでやられているか / Song が共起と突き合わせているか</strong>の
+      裏取りが済むまで新規性の強さは確定しない。<br>
+      射程の限界も先に開示が要る ── 分離できるのは<strong>共通原因が m 次元の中にある場合だけ</strong>
+      (因果的十分性の仮定)。
+    </p>
+  </div>
+  <div class="card">
+    <h3>Phase C の DoD と踏み込み方(2026-09-11)</h3>
+    <p class="small">
+      現行 DoD「Linear IDOL 比の優位性」は、(a) 実データに真値が無く<strong>「優位性」が未定義</strong>、
+      (b) IDOL は 2026-07-29 に付録扱いと確定済みで<strong>実データ章の主比較に据えると
+      是正した取り違えの再導入</strong>になる、の 2 点で 2026-11-30 に判定できない。書き換えが要る。<br>
+      あわせて<strong>主張の踏み込み方が未決</strong> ── 表現の同定(座標が出た・解釈が付いた)に留めるか、
+      構造復元(M, B が正しい)まで主張するか。2026-09-09 に「10-31 前に判断が必要」とされたまま。
+      教員のコメントは前者を指すように読めるが、それだと実データ側で「因果」の看板が下がる。<br>
+      <strong>u の設計</strong>(文書ソース / 位置ビン / k-means / ランダム対照)も未決で、
+      <strong>文書単位の u は系列内で定数なので A4(u<sub>t</sub> ⊥ ε<sub>t'</sub> | H<sub>t−1</sub>)を
+      満たすかが自明でない</strong>。否定的なら設計の作り直しが要る。
+    </p>
+  </div>
   <div class="card">
     <h3>seed 依存性(Phase B へ引き継ぎ)</h3>
     <p class="small">

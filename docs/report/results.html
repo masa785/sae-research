@@ -58,6 +58,7 @@
     <li><a href="#oracle">オラクル検証(2026-07-19)</a></li>
     <li><a href="#gauge">評価のゲージ補正と閾値スイープ(2026-09-09、空振り)</a></li>
     <li><a href="#stepnotslope">次元劣化は傾きではなく段差(2026-09-09)</a></li>
+    <li><a href="#steploc">段差の位置を h_dim = 5–6 に確定(2026-09-12)</a></li>
   </ol>
 </div>
 
@@ -1632,6 +1633,103 @@
   次元そのものの効果とは分離できていない」</strong>。適用条件の記述としてはむしろ強くなる。<br>
   次の一手は <strong>h_dim=6, 7 を hidden_dim 固定で埋める</strong>(2 水準 × 10 seeds、約 1 時間)。
   段差か傾きかが決まり、段差ならその位置が犯人を名指しする。
+</div>
+</section>
+
+<section>
+<h2 id="steploc">23. 段差の位置を h_dim = 5–6 に確定(2026-09-12、比 4 固定、各 10 seeds、30 runs)</h2>
+
+<div class="callout key">
+  <span class="label">中心的な発見</span>
+  h_dim = 6, 7 を埋めて段差を挟み込んだ結果、<strong>h_dim ≤ 5 が F1 0.94–0.95、h_dim ≥ 6 が
+  0.72–0.79 という 2 つの平坦域</strong>に分かれ、<strong>境界だけが有意</strong>(h5→h6 で
+  <span class="num">p = 0.0003</span>)。h6 / h7 / h8 の間には<strong>順序すらない</strong>。
+  <strong>段差をまたいで <code>num_domains</code>(8)も <code>hidden_dim</code>(64)も
+  変わっていないので、この 2 つは段差の原因ではありえない。</strong>
+</div>
+
+<div class="table-wrap">
+<table>
+  <thead><tr>
+    <th>条件</th><th>エッジ数</th><th>F1</th><th>MCC</th><th>SHD 中央値</th><th>SHD=0</th>
+  </tr></thead>
+  <tbody>
+    <tr><td>h_dim=3(dom 8)</td><td class="num">6</td><td class="num"><strong>0.938 ± 0.094</strong></td>
+      <td class="num">0.9686</td><td class="num">0.0</td><td class="num">6/10</td></tr>
+    <tr><td>h_dim=5(dom 8)</td><td class="num">10</td><td class="num"><strong>0.948 ± 0.054</strong></td>
+      <td class="num">0.9650</td><td class="num">1.0</td><td class="num">4/10</td></tr>
+    <tr><td><strong>h_dim=6</strong>(dom 8)</td><td class="num">12</td><td class="num"><strong>0.738 ± 0.130</strong></td>
+      <td class="num">0.9182</td><td class="num">5.5</td><td class="num">0/10</td></tr>
+    <tr><td><strong>h_dim=7</strong>(dom 8)</td><td class="num">14</td><td class="num"><strong>0.793 ± 0.148</strong></td>
+      <td class="num">0.9200</td><td class="num">5.0</td><td class="num">0/10</td></tr>
+    <tr><td>h_dim=7(<strong>dom 12</strong>)</td><td class="num">14</td><td class="num">0.778 ± 0.146</td>
+      <td class="num">0.8782</td><td class="num">6.0</td><td class="num">0/10</td></tr>
+    <tr><td>h_dim=8(dom 12)</td><td class="num">16</td><td class="num"><strong>0.719 ± 0.102</strong></td>
+      <td class="num">0.8813</td><td class="num">8.0</td><td class="num">0/10</td></tr>
+  </tbody>
+</table>
+</div>
+
+<div class="table-wrap">
+<table>
+  <thead><tr><th>隣接水準(Mann-Whitney 片側、dom 8 系列)</th><th>差(F1)</th><th>p</th></tr></thead>
+  <tbody>
+    <tr><td>h_dim=3 &gt; h_dim=5</td><td class="num">−0.011</td><td class="num">0.3884</td></tr>
+    <tr><td><strong>h_dim=5 &gt; h_dim=6</strong></td><td class="num">+0.211</td><td class="num"><strong>0.0003</strong></td></tr>
+    <tr><td>h_dim=6 &gt; h_dim=7</td><td class="num">−0.056</td><td class="num">0.8640</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3><code>num_domains</code> 対照(h_dim=7 固定、対応のある 10 seeds)</h3>
+
+<div class="table-wrap">
+<table>
+  <thead><tr><th>指標</th><th>dom 8</th><th>dom 12</th><th>差</th><th>Wilcoxon(対応あり)</th></tr></thead>
+  <tbody>
+    <tr><td>F1</td><td class="num">0.793</td><td class="num">0.778</td><td class="num">+0.015</td>
+      <td class="num"><strong>p = 0.6523</strong></td></tr>
+    <tr><td>MCC</td><td class="num">0.9200</td><td class="num">0.8782</td><td class="num">+0.0418</td>
+      <td class="num">p = 0.0645</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p class="small">
+  <strong><code>num_domains</code> は F1 に効かない。</strong>2026-09-09 は「SV 条件の余裕は犯人ではない」を
+  h_dim=5 と 8 が同じ余裕 1.33 という<strong>次元をまたいだ推論</strong>で結論していたが、
+  同一次元内の対照で裏付けられた。MCC は <span class="num">p = 0.0645</span> と微妙なので
+  表現の質にわずかな影響がある可能性は残る。
+</p>
+
+<div class="callout warn">
+  <span class="label">自己訂正: 途中経過に検定をかけて報告した</span>
+  この対照が <strong>7 seeds</strong> 揃った時点で Wilcoxon <span class="num">p = 0.0312</span>・6/7 が
+  同方向だったため、「<code>num_domains</code> を増やすと悪化する、予想と逆」と一度報告した。
+  <strong>10 seeds では消えた</strong>(<span class="num">p = 0.6523</span>)。
+  残り 3 seeds のうち s52・s53 で符号が逆転している。
+  <strong>途中経過に検定をかけて報告してはいけない</strong>(逐次解析の多重性)。
+  10 seeds を標準にしているのはまさにこのためで、揃うまで判定を出さない。
+</div>
+
+<p class="small">
+  <strong>手続きの注</strong>: <code>mlp_slope</code> は既存 3 水準と同じ手続きで逆算した
+  (1−R² を h_dim=3 の 28.069% に二分法)。<strong>検算として h_dim=3/5/8 の既知値
+  0.3 / 0.2732 / 0.224 を 0.3000 / 0.2733 / 0.2242 と再現済み</strong>。h6 は 0.2337(28.072%)、
+  h7 は 0.2173(28.066%)。<strong>必要な slope は h_dim に対して単調ではない</strong>
+  (h7 &lt; h8)—— A・A2 の具体的な引きに依存するため。また <code>nonlinear_observation</code> は
+  <strong>slope = 1.0 で LeakyReLU が恒等写像 = 厳密な線形</strong>で、1−R² は slope に対して単調減少する。
+</p>
+
+<div class="callout info">
+  <span class="label">次に切るもの</span>
+  段差が h5/h6 に固定できたので、<strong>h6 で 1 つずつ動かせば犯人が出る</strong> ——
+  (1) <code>hidden_dim</code> 64 → 128(容量で 0.95 側に戻るか)、
+  (2) <code>topk</code> 6 → 12 → 24(k = m の臨界性)。どちらも 10 seeds で約 25 分。<br>
+  容量説には不利な材料がある: 潜在 1 次元あたりの <code>hidden_dim</code> は
+  21 → 13 → 10.7 → 9.1 → 8 と<strong>滑らかに減る</strong>のに F1 は段差になる。
+  ただし h8 で 64 → 128 が F1 を 0.719 → 0.810 に上げた実績はあるので、
+  <strong>容量は効くが段差の原因ではない</strong>という位置づけになりそう。
 </div>
 </section>
 

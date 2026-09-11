@@ -48,6 +48,7 @@
     <li><a href="#d0804">2026-08-04: 負例サンプリングの決着</a></li>
     <li><a href="#d0804b">2026-08-04(続き): 過完備度が高次元での劣化の原因と判明</a></li>
     <li><a href="#d0909">2026-09-09: 高次元失敗の再検討 — 「壁」の根拠が崩れ、評価側の説明も否定された</a></li>
+    <li><a href="#d0912">2026-09-12: 段差の位置を h_dim = 5–6 に確定</a></li>
   </ol>
 </div>
 
@@ -1274,6 +1275,115 @@ Phase A の最後の関門「エンコーダ込みでの GCL 必要性の実証�
       並行してコストゼロの確認 2 件: <code>docs/papers/先行研究.pdf</code> の現物で Song の合成実験に
       SHD / F1 があるか(<strong>HTML 要約が「辞書アンカー仮定なし」と出ており、リポジトリの
       <code>定式化.md</code> §9 の記述と食い違う</strong>)、および SASA の定理の強さ。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-09-11</div>
+    <div class="tl-title">実応用の方針決定 — 共起と因果の分離を主軸に</div>
+    <p class="small">
+      <strong>課題</strong>: Phase C の DoD「Linear IDOL 比の優位性」は、(a) 実データに真値が無く
+      「優位性」が未定義、(b) IDOL は付録扱いと 2026-07-29 に確定済み、の 2 点で
+      2026-11-30 の撤退判断に使えない。加えて指導教員から
+      「真値が分からない前提でも、分析することで(人為的な解釈であっても)分かることを示したい。
+      PCA における解釈と同じスタンスで」というコメントが出た。<br>
+      <strong>確定したこと</strong>: <strong>Song の Table 3 は定量的検証ではない</strong> ──
+      SAE 特徴間の推定エッジに max-activating トークンで<strong>事後的に人間が名前を付けた</strong>もので、
+      介入では確かめていない。「因果」も計算グラフ上のものではなく、推定された潜在変数に当てはめた
+      構造モデル内の因果(A1〜A8 の下)。つまり<strong>推定構造が人間の言語直観と整合するという
+      顔の妥当性(face validity)の提示</strong>で、教員のコメントはこの水準を指していると読める。<br>
+      <strong>方針</strong>: 実応用の主軸を<strong>「共起では見えるが直接の影響ではないペアを落とせる」</strong>に置く。
+      SAE 特徴の共起は (a) 直接の影響 (b) モデル内の共通原因(交絡) (c) 時間遅れの持ち越し を区別しないが、
+      M はこれを分離するので「共起では上位だが M ではエッジが消えるペア = 交絡」と名指しできる。
+      実利は<strong>「介入しても動かないペアを、介入する前に見分けられる」</strong>(ステアリングの空振り削減)で、
+      実際にステアリングすれば反証できる。<strong>射程の限界は因果的十分性</strong> ──
+      共通原因が m 次元の中にある場合しか分離できない。<br>
+      この主軸を採ったのは、<strong>貢献が「非線形拡張した」という手法の話から独立に立つ</strong>ため。
+      ただし Song も同じ M を推定しているので差分は「使い方の新規性」であり、
+      <strong>「本手法にしかできない」ではなく「まだ誰もやっていない」</strong>。
+      新規性の強さが文献状況に依存するので、
+      <strong>「SAE 特徴の共起分析の現状」「Song が共起と突き合わせているか」の裏取りが最優先</strong>。<br>
+      <strong>訂正 2 件</strong>: (1)「PCA は回転不定性で座標系が恣意的」は誤り ──
+      固有値が縮退していない限り PCA の座標系は一意で split / seed にも安定なので、
+      <strong>座標系の再現性で PCA に勝つのは負け筋</strong>。正しい対比は「PCA の基準(分散最大化)は
+      データ生成過程と無関係だが、本手法の基準(非ガウス性 + u によるスケール変調)は生成過程に根ざす」。
+      (2)「観測次元 = m だから PCA-m 射影が必須」も実装上は誤り ──
+      <code>synthetic/gcl_sae/model.py:47-55</code> は <code>x_dim</code> と <code>h_dim</code> が独立で
+      768 次元のまま回る。制約は理論(A1)側だけ。<br>
+      <strong>短期の含意</strong>: この分析の実証には提案手法が動いている必要が無い。共起行列は SAE 特徴から作れ、
+      M は線形版(Linear IDOL、<code>results/20260523_2208_L8_Z768_tau20_topk25/</code>)が既に出しており、
+      欠けているのは各特徴の max-activating トークン(= 名前)だけ(未確認)。
+      ただし線形版の出力なので「提案手法の結果」とは書けない。
+    </p>
+  </div>
+
+</div>
+</section>
+
+<section>
+<h2 id="d0912">2026-09-12: 段差の位置を h_dim = 5–6 に確定</h2>
+<div class="timeline">
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-09-12</div>
+    <div class="tl-title">h_dim = 6, 7 を埋めて段差を挟み込んだ — 犯人候補が 2 つ消えた</div>
+    <p class="small">
+      <strong>課題</strong>: 2026-09-09 に「劣化は傾きではなく段差」と判明したが、
+      <strong>h_dim=5 と 8 の間が空いており位置が分からなかった</strong>。位置が決まらないと
+      「そこで何が変わったか」を問えない。あわせて「SV 条件の余裕は犯人ではない」は
+      h_dim=5 と 8 が同じ余裕 1.33 という<strong>次元をまたいだ推論</strong>で、同一次元の対照が無かった。<br>
+      <strong>手順</strong>: 新規 config 3 本(h6 / h7 / h7 の num_domains 対照)を追加し、
+      <code>run_step_location.sh</code> で 50k steps × seeds 44–53 × 3 条件 = 30 runs。
+      <strong><code>hidden_dim</code> は 3 条件とも 64 のまま</strong>(h_dim=3/5/8 と揃え、容量の寄与を分離)。
+      <code>mlp_slope</code> は既存 3 水準と同じ手続きで逆算し、<strong>既知値 0.3 / 0.2732 / 0.224 を
+      0.3000 / 0.2733 / 0.2242 と再現して手続きを検算</strong>してから使った。<br>
+      <strong>結果</strong>: F1 は <span class="num">0.938</span>(h3)→ <span class="num">0.948</span>(h5)→
+      <span class="num">0.738</span>(h6)→ <span class="num">0.793</span>(h7)→
+      <span class="num">0.719</span>(h8)。<strong>h5 → h6 だけが有意</strong>
+      (<span class="num">p = 0.0003</span>、差 +0.211)で、h3→h5 は <span class="num">p = 0.3884</span>、
+      h6→h7 は <span class="num">p = 0.8640</span>。<strong>MCC も同じ位置で段差</strong>
+      (<span class="num">0.9650 → 0.9182</span>)。
+      <code>num_domains</code> 対照(h_dim=7 固定、対応のある 10 seeds)は F1 で
+      <strong><span class="num">p = 0.6523</span> = 差なし</strong>。<br>
+      <strong>言えたこと</strong>: <strong>h_dim ≤ 5 と h_dim ≥ 6 の 2 つの平坦域</strong>に分かれ、
+      h6 / h7 / h8 の間には順序すらない。決定的なのは
+      <strong>段差をまたいで <code>num_domains</code>(8)も <code>hidden_dim</code>(64)も
+      変わっていない</strong>こと —— <strong>この 2 つは段差の原因ではありえない</strong>。
+      容量説には不利な材料もある(潜在 1 次元あたりの容量は 21 → 13 → 10.7 → 9.1 → 8 と
+      滑らかに減るのに F1 は段差になる)。残る候補は <strong><code>topk</code> = h_dim の臨界性</strong>と
+      エッジ数(<a href="results.html#steploc">数値結果 §23</a>)。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-09-12 ②</div>
+    <div class="tl-title">自己訂正 — 途中経過に検定をかけて報告した</div>
+    <p class="small">
+      <code>num_domains</code> 対照が <strong>7 seeds</strong> 揃った時点で Wilcoxon
+      <span class="num">p = 0.0312</span>・6/7 が同方向だったため、
+      「<code>num_domains</code> を増やすと悪化する、予想と逆」と一度報告した。
+      <strong>10 seeds では消えた</strong>(<span class="num">p = 0.6523</span>)。
+      残り 3 seeds のうち s52・s53 で符号が逆転している。<br>
+      <strong>途中経過に検定をかけて報告してはいけない</strong>(逐次解析の多重性)。
+      10 seeds を標準にしているのはまさにこのためで、揃うまで判定を出さない。
+      この研究で繰り返し出ている「単独 seed / 少数 seed で対策を確定しない」
+      (2026-07-22 の sparsity warmup 棄却、2026-08-04 の「5 seeds では失敗 seed を引くかで
+      平均が倍近く変わる」)の実例になった。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-09-12 ③</div>
+    <div class="tl-title">次に回すもの — h6 で 1 つずつ動かす</div>
+    <p class="small">
+      段差が h5/h6 に固定できたので、<strong>h6 で 1 変数ずつ動かせば犯人が出る</strong>:
+      (1) <code>hidden_dim</code> 64 → 128 で 0.95 側に戻るか、
+      (2) <code>topk</code> を h_dim から独立に 6 → 12 → 24。どちらも 10 seeds で約 25 分。<br>
+      <strong>予稿(2026-09-28 締切)への含意</strong>: 適用条件が数値で固まった ——
+      「h_dim ≤ 5 では品質を保つ(F1 0.94–0.95、MCC 0.965 以上、SHD=0 も 4–6/10)。
+      h_dim ≥ 6 では F1 0.72–0.79」。<strong>「次元とともに劣化する」という書き方は使えない</strong>。
+      段差の存在自体が主張になりうる —— 滑らかに効くはずの量では説明できない不連続なので、
+      open question として正直に書ける。
     </p>
   </div>
 
