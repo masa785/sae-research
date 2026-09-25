@@ -3,15 +3,16 @@
 GCL-SAE(SAE × 因果表現学習)の研究リポジトリ。Song et al. (NeurIPS 2025) の
 線形因果表現学習の非線形拡張。
 
-**現在のゴール【2026-08-05 改訂・期限付き】**: **卒業論文の完成**(期日 **2027-02-27**、
+**現在のゴール【2026-09-25 改訂・期限付き】**: **卒業論文の完成**(期日 **2027-02-27**、
 卒論発表は 2 月中旬。早く終わり次第終了)。直近のマイルストーンは **中間発表 2026-08-25**。
-国際会議への論文投稿はこの期限付きゴールの外に移し、卒論完成後に結果を見て判断する。
+国際会議への論文投稿はしない。卒論を最終ゴールとし、卒論完成後の方針は改めてその時点で協議する。
 スケジュールと Phase ごとの期限は [`docs/RESEARCH_PLAN.md`](docs/RESEARCH_PLAN.md) を正とする。
 
 ## リポジトリ地図
 
 - `synthetic/` — **本命の非線形 GCL-SAE**(合成データ検証)。詳細ルールは [`synthetic/CLAUDE.md`](synthetic/CLAUDE.md)。
 - `examples/` — 線形ベースライン Linear IDOL と実LLM(pythia-160m, Qwen2.5)活性化抽出。成熟済みで当面触らない。詳細ルールは [`examples/CLAUDE.md`](examples/CLAUDE.md)。
+- `realdata/` — Phase C の実データ(LLM 活性化)側。文書ラベル付きの活性化抽出と補助変数 u の設計。詳細ルールは [`realdata/CLAUDE.md`](realdata/CLAUDE.md)。
 - `docs/RESEARCH_LOG.md` — 研究上の知見・失敗の記録。**実験で新しい知見が出たらここに追記する**。
 - `docs/RESEARCH_PLAN.md` — Phase A〜D のマイルストーン。
 
@@ -64,3 +65,12 @@ config ファイル名・変更パラメータ・seed 数・ステップ数・�
 - `.claude/settings.json` — hooks(例: `synthetic/legacy/` への書き込みガード)
 - `.claude/skills/` — 定型作業(実験実行・研究ログ追記など)の手順化
 - `.claude/commands/` — スラッシュコマンド
+- `.claude/agents/` — サブエージェント定義
+
+### エージェントの使い分け
+- `advisor`(助教) — **どの問いを立てるか・何を優先するか・いつ次に進むか**を一緒に決める。
+  相談内容をまず「確定/仮説/未検証」に切り分け、次の一手を作業量つきで返す。迷ったらまずここ。
+- `critical-researcher` — 固まった主張・結果の解釈を叩く。別解釈と反証条件を洗い出す。
+- `idea-researcher` — 方向性の選択肢を広げる。行き詰まった実験の別ルートを複数案出す。
+- `experimental-researcher` / `literature-researcher` — 実験設計、先行研究と新規性の裏取り。
+- `/seminar <議題>` — 上記のうち advisor 以外の 4 人を起動し、相互批判つきで議論させる。
