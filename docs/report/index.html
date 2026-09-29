@@ -24,13 +24,14 @@
 <main class="wrap">
 
 <div class="page-head">
-  <div class="eyebrow">2026-08-04 時点(+ 2026-09-09 の再検討・2026-09-11 の実応用方針を反映)</div>
+  <div class="eyebrow">2026-08-04 時点(+ 2026-09-09〜12 の再検討・2026-09-11 の実応用方針・2026-09-28〜29 の u 選定と撤回を反映)</div>
   <h1>非線形 GCL-SAE の同定可能性 — 研究の現在地</h1>
   <p class="lede">
     SAE による LLM 内部表現の分解と因果表現学習を統合し、非線形エンコーダの下でも
     潜在因果構造が同定できることを示す研究。<strong>Phase A(合成データでの理論検証)は
-    2026-07-22 にクローズ</strong>。現在は <strong>Phase B(同定可能性の本実験)</strong>で
-    ablation・ベースライン比較・スケール実験を進めている。
+    2026-07-22 にクローズ</strong>、<strong>Phase B(同定可能性の本実験)も 2026-08-04 にクローズ</strong>
+    (その後 2026-09 に高次元での劣化を再検討)。現在は <strong>Phase C(実 LLM への適用)</strong>で、
+    補助変数 u の選定まで終わっている。
   </p>
 </div>
 
@@ -530,6 +531,87 @@
           文献の裏取り(SAE 特徴の共起分析の現状 / Song が共起と突き合わせているか)が最優先</td>
         <td><span class="badge active">裏取り待ち</span></td>
       </tr>
+      <tr>
+        <td>補助変数 u の選定(2026-09-28)</td>
+        <td><strong>実モデルを短く回して <code>gcl_loss</code> を読む方式で u を選んだ</strong>。
+          pythia-160m / layer 8 の活性化を<strong>文書 ID・ソース・位置つきで抽出</strong>し直し
+          (997 文書 489,227 トークン。<code>examples/</code> のバッファはラベルが消え、
+          各文書が 64 トークンに切られ、窓の約 3 割が文書境界をまたぐため使えない)、
+          h_dim=5 / U はランダム直交 / 3000 steps で候補ごとに学習。
+          判定は合成で確立した基準 <strong>ln4 = 1.3863 = GCL 未学習</strong>。<br>
+          検証 <code>gcl_loss</code> は source <span class="num">0.296</span> /
+          posbin <span class="num">0.751</span> / src_x_pos <span class="num">0.370</span> /
+          <strong>ランダム対照 <span class="num">1.380</span></strong>。
+          u ごとに中心化すると <strong>source だけ差が半減</strong>(優位の半分が平均のずれ)、
+          posbin は上がり、src_x_pos は保つ。<br>
+          → <strong>第一候補 src_x_pos</strong>(source × 粗い位置、39 ドメイン)、対抗 posbin、
+          source 単独は不採用。<strong>m=5 で進める</strong>(PCA-5 で分散の 67%、m=8 でも 68.7%)。
+          残る抜け穴は<strong>エンコーダが依存を自分で作り出す</strong>可能性<br>
+          <strong>【2026-09-29 撤回】</strong>その抜け穴が実在した。判定に使った「ln4 からの差」は
+          エンコーダが u を h に書き込む退化解が最大化する量で、src_x_pos は学習済みの h<sub>t−1</sub> から
+          <span class="num">0.733</span>(最頻率 <span class="num">0.325</span>)で読める。
+          <strong>src_x_pos は採用しない</strong>(下の「GCL の退化解」「u の再設計」)。m=5 は維持</td>
+        <td><span class="badge fail">撤回</span></td>
+      </tr>
+      <tr>
+        <td>A4 の確認(2026-09-28)</td>
+        <td><strong>A4 は破れていない。文書単位 u が未来側を満たさないことは証明のどこにも触れていない</strong>。
+          A4 が使われるのは補題1の 3 箇所だけで、過去側は ε<sub>t'</sub> が履歴可測なので空虚に成立、
+          未来側は一度も使われない(補題1 は単一の条件付きスライスで完結する)。<br>
+          <strong>代わりに本当の要求が出てきた</strong> ── ステップ3 は m+1 個の u で差を取るので
+          <strong>固定した条件付け集合の上に m+1 個の u が残らねばならない</strong>。完全履歴で条件付けると
+          <strong>A3 と A4 は逆を向く</strong>(u を履歴可測にすると旧 A4 は自明に成立するが差分が死ぬ)。
+          解決は条件付け集合を<strong>ラグ窓</strong>に取ることで、実装はすでにそうなっている。<br>
+          実データ 456,636 窓で台の重なりを実測(<code>realdata/check_a4.py</code>):
+          64 近傍に 6 種類以上の u が入る割合は <strong>src_x_pos <span class="num">0.983</span></strong> /
+          source <span class="num">0.976</span> / <strong>posbin <span class="num">0.325</span></strong>
+          (いずれも中心化後)。線形分類精度は最頻率をわずかに上回るだけ
+          (src_x_pos <span class="num">0.286</span> 対 <span class="num">0.272</span>)で、
+          <strong>窓は u を決めない</strong>。<br>
+          → <strong>第一候補 src_x_pos は維持、posbin は対抗としては弱い</strong>。
+          定理は変わらず、A4 の文面と補題1の 2 箇所を改訂。<strong>次はラグ数の決定</strong><br>
+          <strong>【2026-09-29 訂正】</strong>(1) 要求は窓だけでなく <strong>(ε<sub>t</sub>, 窓) 上</strong>で書くべきだった ──
+          u が現在トークンから計算されると ε<sub>t</sub> で決まり、窓を見ても検出できない。
+          (2) 「窓は u を決めない」は<strong>証明になっていない</strong>。PCA-5 の線形プローブは
+          x<sub>t</sub> の決定的関数(表層クラス)すら 65% しか当てられず(768 次元なら 95.5%)、
+          学習済みモデル自身の h<sub>t−1</sub> で測ると src_x_pos は 0.733。「src_x_pos は維持」も撤回</td>
+        <td><span class="badge done">完了(訂正あり)</span></td>
+      </tr>
+      <tr>
+        <td>ラグ数 L(2026-09-28)</td>
+        <td><strong>ラグ 20 の自己相関 0.14 はほぼ文書平均の共有だった</strong>(文書内シャッフル対照の床
+          <span class="num">0.082</span>、文書中心化で <span class="num">0.007</span>)。
+          本物の減衰は VAR(1) でほぼ取れ、残る最大項は <span class="num">0.044</span>(lag 2)。
+          代理指標上は L=2 で十分。<br>
+          <strong>モデル上の判定(L を変えて M が動くか)は未了</strong> ──
+          同条件で seed を変えるだけで M が無相関になり、差を読めなかった(下の行)</td>
+        <td><span class="badge todo">保留</span></td>
+      </tr>
+      <tr>
+        <td>GCL の退化解(2026-09-28〜29)</td>
+        <td><strong>GCL は「エンコーダが u を h に書き込む」ことで最小化できる</strong>。
+          40k steps(3000 の 13 倍)でも M は seed 間で無相関(成分相関 <span class="num">0.06</span>)、
+          ε̂ の自己相関は学習とともに悪化(<span class="num">0.53 → 0.90</span>)= <strong>学習不足ではない</strong>。<br>
+          u の分布と自己相関を保ちデータとの対応だけ消した対照と比べると(3 seeds)、
+          src_x_pos は h<sub>t−1</sub> から u を <span class="num">0.733</span> で読める(対照 <span class="num">0.229</span>、
+          PCA 上位 5 方向では <span class="num">0.327</span>)。ε̂ の自己相関も <span class="num">0.568</span> 対 <span class="num">0.097</span>。<br>
+          損失に A2(時間独立性)を課す項が無く、合成データでは真の生成過程が満たしていたので表面化しなかった</td>
+        <td><span class="badge done">決着</span></td>
+      </tr>
+      <tr>
+        <td>u の再設計(2026-09-29)</td>
+        <td><strong>u = sentpos_x_linepos</strong>(直前の文末記号からの距離 × 直前の改行からの距離、18 ドメイン)。
+          過去だけから計算するので A4 を満たし、文・行ごとにリセットするので文書内で定数にならない。<br>
+          3 seeds で gap <span class="num">+0.356</span>(対照 −0.000)、A3 は σ<sub>min</sub> が帰無の
+          <span class="num">4.55</span> 倍。src_x_pos よりオフセット(<span class="num">0.153</span> 対 0.464)と
+          h<sub>t−1</sub> からの読み取り(<span class="num">0.282</span> 対 0.746)が大幅に小さい。<br>
+          <strong>ただし自己充足は閉じない</strong>: ε̂ の文書内自己相関 <span class="num">0.326</span>(対照 0.019)、
+          h<sub>t−1</sub> から最頻率の 1.9 倍で読める。<strong>u の設計だけでは退化解を塞げない</strong>。
+          u は位置も動かしている(|平均|/スケール 加重平均 <span class="num">0.223</span>)が、
+          <strong>u ごとの中心化は入力に u を書き込むので使えない</strong>(対照の gap が +0.011 → +1.002)。<br>
+          → 次は<strong>損失側で A2 を課す</strong>(ε̂ の文書内自己相関への罰則など)。合成データで同定を壊さないか確かめられる</td>
+        <td><span class="badge active">採用(限界あり)</span></td>
+      </tr>
     </tbody>
   </table>
   </div>
@@ -557,7 +639,7 @@
 <footer class="foot">
   数値はすべて実測値。一次資料は <code>docs/RESEARCH_LOG.md</code> と <code>results/synthetic/</code>。
   本ページの数値は 2026-08-04 までの内容を反映(2026-09-04 / 09-06 / 09-08 のスケール・容量実験は未反映)。
-  残タスクと発見は 2026-09-11 まで反映済み。
+  残タスクと発見は 2026-09-29 まで反映済み。
 </footer>
 
 </main>

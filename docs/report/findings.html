@@ -374,6 +374,48 @@
     制約は理論側(A1: f<sub>H</sub> = f∘U : R<sup>m</sup> → R<sup>m</sup>)だけなので、
     射影は<strong>理論整合のための選択</strong>であって必須ではない。
     768 のまま回して A1 を単射はめ込みへ緩めるべきと limitation に書く道もある(証明の書き直しは要る)。</li>
+  <li><span class="h">文書単位の u は A4(u<sub>t</sub> ⊥ ε<sub>t'</sub> | H<sub>t−1</sub>)を未来側で満たさないので穴になる</span> —
+    <strong>穴ではない(2026-09-28、証明を全文当たって確認)</strong>。A4 が使われるのは補題1の
+    仮定リスト・ステップ1(時系列設定の静的化)・ステップ2(G が u に依存しない)の 3 箇所だけで、
+    補題2 と定理1 の証明手順は A4 を呼ばない。<strong>過去側(t' &lt; t)は空虚に成立する</strong> ──
+    A1 より履歴が h<sub>t−1</sub>, h<sub>t−2</sub>, … を決めるので ε<sub>t'</sub> は履歴可測、
+    条件付けた下では定数。<strong>未来側(t' &gt; t)は一度も使われない</strong> ──
+    補題1 は単一の条件付きスライスで完結し、ステップ4 が「単一のスライスだけからすでに」と明示している。<br>
+    <strong>ただし読み直して別の要求が出てきた</strong>: ステップ3 は同じ等式を m+1 個の u で評価して差を取るので、
+    <strong>固定した条件付け集合の上に m+1 個の u が残らなければならない</strong>。
+    完全履歴で条件付けるとこれが壊れる(posbin は履歴長から、source はトークン列からほぼ決まる)。
+    <strong>旧 A4 と A3 は完全履歴では逆を向く</strong> ── u を履歴可測にして旧 A4 を自明に満たさせることが、
+    まさに A3 の差分を殺す。解決は仮定の変更ではなく<strong>条件付け集合をラグ窓に取ること</strong>で、
+    実装(<code>estimate_prior</code> が h<sub>t−1</sub>, h<sub>t</sub> しか読まない)はすでにそうなっている。
+    窓を取れば m+1 点の共通領域はラプラスノイズの全空間台から自動的に手に入る。
+    <strong>定理は変わらず、A4 の文面と補題1の 2 箇所を書き換えた</strong>
+    (<code>docs/papers/非線形モデルにおける同定可能性.md</code> 改訂 2026-09-28)。<br>
+    <strong>【2026-09-29 再訂正】</strong>「窓を取れば全空間台から自動的に手に入る」は、u が ε<sub>t</sub> と独立に決まる場合にしか
+    正しくない。現在トークンから計算した u は ε<sub>t</sub> で決まるので、要求は <strong>(ε<sub>t</sub>, 窓) 上</strong>で書く
+    ── (a) u は ε<sub>t</sub> より先に決まる、(b) 窓の決定的関数でない。</li>
+  <li><span class="h">gcl_loss が ln4 から大きく下がる u ほど、ノイズのスケールを強く変調している</span> —
+    <strong>成り立たない(2026-09-29)</strong>。GCL は<strong>エンコーダが u を自分の h に書き込む</strong>ことで最小化できる。
+    src_x_pos は PCA 上位 5 方向からは u を <span class="num">0.327</span>(最頻率 0.325)しか読めないのに、
+    学習済みモデルの h<sub>t−1</sub> からは <span class="num">0.733</span> で読め、u の分布と自己相関を保ってデータとの対応だけ
+    消した対照モデルでは <span class="num">0.229</span>。40k steps でも改善せず、ε̂ の自己相関は学習とともに悪化した
+    (<span class="num">0.53 → 0.90</span>)。損失に A2(時間独立性)を課す項が無く、合成データでは真の生成過程が
+    満たしていたので表面化しなかった。<strong>9/28 の u 選定(src_x_pos)はこの基準で行っていたので撤回</strong>。</li>
+  <li><span class="h">PCA-5 の窓から u が当たらなければ A4 は満たされている</span> —
+    <strong>証明にならない(2026-09-29)</strong>。現在トークンの表層クラス(x<sub>t</sub> の決定的関数)を、
+    PCA-5 の線形プローブは <span class="num">65%</span> しか当てられない(768 次元なら <span class="num">95.5%</span>)。
+    しかも推定が条件付けるのは固定の射影ではなく<strong>モデル自身の h</strong> で、エンコーダはそこに u を書き込める。
+    検査は学習済みの h<sub>t−1</sub> で行う。</li>
+  <li><span class="h">u ごとに中心化すれば、u による位置のずれだけを除ける</span> —
+    <strong>成り立たない(2026-09-29)</strong>。u ごとに違うベクトル μ<sub>u</sub> を引くので<strong>入力に u を書き込む</strong>。
+    weight decay 0 で、データと無関係な対照の u は中心化なしで gap <span class="num">+0.011</span>、
+    h<sub>t−1</sub> から <span class="num">0.147</span>(最頻率 0.145)なのに、中心化すると gap <span class="num">+1.002</span>、
+    <span class="num">0.520</span>。既定の weight decay では学習が潰れて(再構成が step 0 から下がらず gcl が ln4 に張り付く)
+    漏れが見えなかった。<strong>9/28 の「source は中心化で差が半減 = 優位の半分が平均のずれ」もこの漏れを含むので読めない</strong>。</li>
+  <li><span class="h">u が速く変わりさえすれば退化解は使えない</span> —
+    <strong>半分だけ正しい(2026-09-29)</strong>。u の持続性 P(u<sub>t</sub> = u<sub>t−1</sub>) を保ったまま
+    データとの対応だけ消した対照では、持続性 <span class="num">0.986</span> でも ε̂ の自己相関は低い(<span class="num">0.097</span>)。
+    効いているのは速さではなく<strong>「u が過去の活性化から推測できるか」</strong>。速い u は自己相関という
+    検出器をすり抜けるだけで、自己充足そのものは避けられない。</li>
   <li><span class="h">ドメイン変調が弱いから混合が残る</span> — スケール範囲を広げると GCL 損失は下がる
     (1.32 → 1.02)のに混合は減らない。[0.3, 2.5] ではむしろ混合が倍増した。</li>
   <li><span class="h">失敗 seed は SV 条件の条件数が悪い</span> — 失敗した s47 の条件数は 3.115 で
@@ -549,9 +591,23 @@
       あわせて<strong>主張の踏み込み方が未決</strong> ── 表現の同定(座標が出た・解釈が付いた)に留めるか、
       構造復元(M, B が正しい)まで主張するか。2026-09-09 に「10-31 前に判断が必要」とされたまま。
       教員のコメントは前者を指すように読めるが、それだと実データ側で「因果」の看板が下がる。<br>
-      <strong>u の設計</strong>(文書ソース / 位置ビン / k-means / ランダム対照)も未決で、
-      <strong>文書単位の u は系列内で定数なので A4(u<sub>t</sub> ⊥ ε<sub>t'</sub> | H<sub>t−1</sub>)を
-      満たすかが自明でない</strong>。否定的なら設計の作り直しが要る。
+      <strong>u の設計は 2026-09-29 にやり直した</strong>。9/28 の src_x_pos 採用は撤回
+      (<a href="#rejected">否定した仮説</a>)── 判定基準だった「ln4 からの差」は、
+      <strong>エンコーダが u を h に書き込む退化解</strong>が最大化する量だった。
+      後継は <strong>sentpos_x_linepos</strong>(文内位置 × 行内位置、18 ドメイン):
+      過去のトークンだけから計算し(A4)、文・行ごとにリセットして文書内で定数にならない(A2)。<br>
+      <strong>A4 は証明上は破れていない</strong>が、要求は <strong>(ε<sub>t</sub>, 窓) 上</strong>で書く必要があり
+      (2026-09-29 に再訂正)、実データでの検査は<strong>学習済みモデル自身の h<sub>t−1</sub> から u を当てるプローブ</strong>で行う。
+      9/28 の PCA-5 プローブによる「合格」は証明になっていなかった。<br>
+      <strong>残る未解決</strong>: (1) <strong>自己充足は u の設計だけでは閉じない</strong> ──
+      sentpos_x_linepos でも ε̂ の自己相関(<span class="num">0.331</span>)は対照(<span class="num">0.097</span>)より高く、
+      h<sub>t−1</sub> から u が <span class="num">0.246</span>(最頻率 <span class="num">0.152</span>)で読める。
+      真値なしには「本当にスケールが u に依存する」と区別しきれない。
+      (2) <strong>u は位置も動かしている</strong> ── 18 ドメインすべてで |平均|/スケールが標本誤差の 3 倍超
+      (加重平均 <span class="num">0.223</span>、最大は文頭トークン)。A2 はスケール変調のみ許すが、
+      <strong>u ごとの中心化は入力に u を書き込むので使えず</strong>(<a href="#rejected">否定した仮説</a>)、
+      漏れなく除く方法はまだ無い。
+      (3) <strong>M が seed 間で再現しない</strong>(退化解の下での結果。u を替えて再確認が要る)。
     </p>
   </div>
   <div class="card">

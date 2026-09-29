@@ -1310,10 +1310,13 @@ Phase A の最後の関門「エンコーダ込みでの GCL 必要性の実証�
       (2)「観測次元 = m だから PCA-m 射影が必須」も実装上は誤り ──
       <code>synthetic/gcl_sae/model.py:47-55</code> は <code>x_dim</code> と <code>h_dim</code> が独立で
       768 次元のまま回る。制約は理論(A1)側だけ。<br>
-      <strong>短期の含意</strong>: この分析の実証には提案手法が動いている必要が無い。共起行列は SAE 特徴から作れ、
-      M は線形版(Linear IDOL、<code>results/20260523_2208_L8_Z768_tau20_topk25/</code>)が既に出しており、
-      欠けているのは各特徴の max-activating トークン(= 名前)だけ(未確認)。
-      ただし線形版の出力なので「提案手法の結果」とは書けない。
+      <strong>短期の含意</strong>: 当初「共起行列は SAE 特徴から作れ、M は既存の Linear IDOL のランが
+      既に出しているので、提案手法が動く前でも実例が出せる」と考えたが、
+      <strong>【2026-09-28 撤回】IDOL は本研究と無関係</strong>(2026-07-29 に確定したとおり、Song が
+      計算コスト比較で引用した別論文の手法。提案手法でも先行研究の代表でもない)。
+      その M を実例に使えば、付録扱いにした取り違えを実データ側で再導入することになる。
+      <strong>共起 vs M の実例は提案手法自身の M で出す</strong> ──
+      2026-09-28 に実データで学習が回ることを確認済みなので、この道は開いている。
     </p>
   </div>
 
@@ -1384,6 +1387,162 @@ Phase A の最後の関門「エンコーダ込みでの GCL 必要性の実証�
       h_dim ≥ 6 では F1 0.72–0.79」。<strong>「次元とともに劣化する」という書き方は使えない</strong>。
       段差の存在自体が主張になりうる —— 滑らかに効くはずの量では説明できない不連続なので、
       open question として正直に書ける。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-09-28</div>
+    <div class="tl-title">Phase C — 補助変数 u を実モデルの gcl_loss で直接選んだ</div>
+    <p class="small">
+      <strong>課題</strong>: 09-30 のマイルストーンは「u の設計確定」だが、実データには潜在ノイズの真値が無く、
+      A2–A4(成分ごとのスケール変調 / SV 条件 / 現在時刻のみの変調)を直接確かめられない。
+      加えて <code>examples/</code> の抽出パイプラインが使えない ——
+      ジェネレータがテキストしか返さず <code>pile_set_name</code> が消え、全文書を 1 本に連結するので
+      文書境界も失われ、<code>ctx_len=64</code> で各文書が先頭 64 トークンに切られ、
+      <strong>長さ 21 の窓の約 3 割が文書境界をまたぐ</strong>。<br>
+      <strong>手順</strong>: (1) 文書 ID・ソース・位置を保持する抽出器を新規に書いた
+      (<code>realdata/extract_activations.py</code>)。pythia-160m-deduped / layer 8 /
+      <code>mini_pile.jsonl</code>(= monology/pile-uncopyrighted の先頭 1000 文書)で
+      <strong>997 文書 489,227 トークン × 768 次元</strong>、83 秒。hook 出力と
+      <code>hidden_states[9]</code> の一致を毎回検査(最大誤差 0.0)。
+      (2) 代理指標(PCA-m → 文書内 VAR(1) → 残差のドメイン別スケール → SV 条件)で予備選抜。
+      (3) <strong>実モデルを短く回して <code>gcl_loss</code> を読む</strong>
+      (<code>realdata/screen_gcl.py</code>、x_dim=768 / h_dim=5 / z_dim=20 / U はランダム直交 /
+      k1 スコアラー / paper_min_delta 係数を定数 / 3000 steps / 文書単位で 798:199 分割)。
+      判定は合成で確立した基準 —— <strong>ln4 = 1.3863 に張り付いたら GCL は完全未学習</strong>。<br>
+      <strong>結果</strong>(検証 <code>gcl_loss</code>、括弧内は u ごとに中心化した条件):
+      source <span class="num">0.296</span>(<span class="num">0.876</span>)/
+      posbin <span class="num">0.751</span>(<span class="num">0.603</span>)/
+      src_x_pos <span class="num">0.370</span>(<span class="num">0.441</span>)/
+      <strong>ランダム対照 <span class="num">1.380</span></strong>(<span class="num">1.380</span>)。
+      対照は ln4 に張り付き、3 候補は対照の 95–163 倍。
+      <strong>source は中心化で差が半減</strong>(+1.091 → +0.510)= 優位の半分が平均のずれ、
+      <strong>posbin は逆に上がり</strong>(+0.635 → +0.784)、<strong>src_x_pos はほぼ保つ</strong>
+      (+1.017 → +0.945)。<br>
+      <strong>言えたこと</strong>: <strong>u の第一候補は src_x_pos</strong>(source × 粗い位置、39 ドメイン)、
+      対抗は posbin、source 単独は採らない。k1 形で u に依存して判別に効くのは
+      λ<sub>i</sub>(u)|ε<sub>i</sub>| だけ(β(u) は正例・負例が同じ周辺分布から u を引くので効かない)なので、
+      <strong>検出しているのはスケール型の依存</strong>。ただし<strong>エンコーダが依存を自分で作り出す抜け穴</strong>
+      (特定成分の絶対値を u に応じて大きくする解)は真値が無い以上切れない。<br>
+      <strong>副産物</strong>: PCA-5 が分散の <span class="num">67.0%</span> を説明し
+      m=8 でも <span class="num">68.7%</span> にしかならない(<strong>m=5 で進める根拠</strong>)。
+      <strong>上位主成分はデリミタが支配</strong> —— 改行が次元 0 の残差エネルギーの 50%(尖度 441)、
+      空白を除くとピリオドが次元 1 の 80%(尖度 777)。ラプラスの尖度は 3 なので
+      <strong>A2 から大きく外れる</strong>。u は平均も動かしており(平均/スケールが 0.74–0.97)、
+      これが中心化を診断に入れた理由。<br>
+      <strong>方法上の教訓</strong>: パイプライン改修を 1〜3 日と見積もって代理指標から始めたが、
+      実際は<strong>半日で動き候補あたり 3 分</strong>だった。重いと思っていた <code>U</code> は
+      実データに真値が無くてもランダム直交行列で固定すれば済む(エンコーダが h を自由に作れる)。
+      <strong>代理で測るより本番を短く回す方が速く、しかも直接的だった。</strong>
+      実際、代理指標と実モデルで最良候補の順位が入れ替わっている(中心化後に一致)。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-09-28</div>
+    <div class="tl-title">A4 は穴ではなかった — 条件付け集合をラグ窓に置き換えて決着</div>
+    <p class="small">
+      <strong>課題</strong>: 採用した u(src_x_pos / posbin)はどちらも文書または位置から決まるので
+      系列内でほぼ定数になる。A4 <strong>u<sub>t</sub> ⊥ ε<sub>t'</sub> | H<sub>t−1</sub>(∀t' ≠ t)</strong> を
+      未来側で満たさないため、本学習に入る前に「証明が現在時刻のスライスしか使っていないか」を確かめる必要があった。
+      これは後から答えが出ると u の選定をやり直すことになる種類の課題。<br>
+      <strong>手順</strong>: (1) <code>docs/papers/非線形モデルにおける同定可能性.md</code> で A4 の使用箇所を全文検索し、
+      各ステップが何を使っているかを追った。(2) 読みから出てきた実際の要求を実データで測る
+      スクリプトを書いた(<code>realdata/check_a4.py</code>)—— 窓 (h<sub>t−1</sub>, h<sub>t</sub>) を PCA-5 で
+      10 次元にし、456,636 窓(pythia-160m / layer 8、空白トークン標的を除外)で
+      <strong>64 近傍に入る u の種類数</strong>(A3 の要求は m+1 = 6)と
+      <strong>窓から u を当てる線形分類の精度</strong>を、生と u ごと中心化の両方で測った。<br>
+      <strong>結果(理論)</strong>: A4 が使われるのは<strong>補題1 の仮定リスト・ステップ1・ステップ2 の 3 箇所だけ</strong>で、
+      補題2 と定理1 の証明手順は呼ばない。<strong>過去側(t' &lt; t)は空虚に成立</strong> ——
+      A1 より履歴が h<sub>t−1</sub>, h<sub>t−2</sub>, … を決めるので ε<sub>t'</sub> は履歴可測、条件付けた下では定数。
+      <strong>未来側(t' &gt; t)は一度も使われない</strong> —— ステップ4 が「単一のスライスだけからすでに」と明示している。
+      <strong>ただしステップ3 は m+1 個の u で差を取るので、固定した条件付け集合の上に m+1 個の u が
+      残らねばならない</strong>。完全履歴で条件付けるとこれが壊れる(posbin は履歴長から、source はトークン列からほぼ決まる)。
+      すなわち<strong>旧 A4 と A3 は完全履歴では逆を向く</strong>。<br>
+      <strong>結果(実測)</strong>: 64 近傍が 6 種類以上の u を含む割合(中心化後)は
+      <strong>src_x_pos <span class="num">0.983</span></strong>(中央値 11 種類)/
+      source <span class="num">0.976</span>(9 種類)/
+      <strong>posbin <span class="num">0.325</span></strong>(<strong>中央値 5 種類</strong>)。
+      ランダム対照は <span class="num">1.000</span>(11 種類)。
+      線形分類精度は最頻率をわずかに上回るだけで
+      src_x_pos <span class="num">0.286</span> 対 <span class="num">0.272</span>、
+      posbin <span class="num">0.293</span> 対 <span class="num">0.291</span>。<br>
+      <strong>言えたこと</strong>: <strong>A4 は破れておらず、定理は一切変わらない</strong>。
+      解決は仮定の変更ではなく<strong>条件付け集合を完全履歴からラグ窓 W<sub>t</sub> = (h<sub>t−1</sub>, …, h<sub>t−L</sub>) に
+      取ること</strong>で、ラグ L のもとで両者は同値、かつ実装(<code>estimate_prior</code> が
+      h<sub>t−1</sub>, h<sub>t</sub> しか読まない)はすでにそうなっている。窓を取れば m+1 点の共通領域は
+      ラプラスノイズの全空間台から自動的に手に入り、実測でも <strong>窓は u を決めない</strong>ことが確認できた。
+      <strong>第一候補 src_x_pos は維持</strong>。一方 <strong>posbin は 10 ドメインしかなく近傍の中央値が
+      5 種類で m+1 に届かない</strong> —— 窓と独立なラベル(対照)なら 9 前後出るので位置ビンは窓空間で部分的に
+      分離しており、<strong>対抗候補としては gcl_loss の順位が示唆したより弱い</strong>(使うならビンを細かくする)。
+      中心化で悪化するのはむしろスケール変調の痕跡で、ドメイン平均を抜くと雲が同心円になり近傍がスケールで層化される。<br>
+      <strong>副産物</strong>: A6 の det(I−M<sub>H</sub>) = 1 から
+      <strong>ヤコビアン項は log|det J<sub>ψ</sub>(h<sub>t</sub>)|、すなわち h<sub>t</sub> のみの関数</strong>に絞れる
+      (u にも窓にも依存しない)。現行の記述より鮮明に差分で消えることが言える。<br>
+      <strong>反映</strong>: A4 の文面と補題1 のステップ1・ステップ2・ステップ3、補題1 の主張文、定理1 の前提を改訂
+      (<code>docs/papers/非線形モデルにおける同定可能性.md</code> 改訂 2026-09-28)。
+      <strong>限界</strong>: 窓座標は真の h ではなく PCA-5 の代理(従来のスクリーニングと同じ)。
+      測ったのは台の重なりだけで A2 の条件付き独立性は別問題。エンコーダの自己充足も未解決のまま。
+      <strong>次の一手</strong>: ラグ数の決定(自己相関がラグ 20 でも 0.14 残っている)。<br>
+      <strong>【2026-09-29 訂正】</strong>要求は (ε<sub>t</sub>, 窓) 上で書くべきだった。また PCA-5 のプローブによる
+      「窓は u を決めない」は証明にならず、学習済みモデルの h<sub>t−1</sub> では src_x_pos が 0.733 で読める(下の項目)。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-09-28</div>
+    <div class="tl-title">ラグ 20 の自己相関は文書オフセットだった — ラグ数はモデル上では決められず</div>
+    <p class="small">
+      <strong>課題</strong>: PCA-5 系列の文書内自己相関がラグ 20 でも 0.14 残り、L = 1 で足りるか分からなかった。<br>
+      <strong>手順</strong>: <code>realdata/check_lag.py</code> でラグ 160 まで、生・文書中心化・VAR(p) 残差を、
+      文書内でトークン順だけシャッフルした対照と比較。続いて <code>screen_lag.py</code> で
+      L ∈ {1,2} × 中心化 {u 別, 文書別} × 2 seeds を学習し、座標を揃えて M を比べた。<br>
+      <strong>結果</strong>: 生の床 <span class="num">0.094</span> ≈ 対照の床 <span class="num">0.082</span>、文書中心化で
+      <span class="num">0.007</span>。VAR(1) 残差の最大項は <span class="num">0.044</span>。
+      一方モデル上では、<strong>同条件で seed を変えるだけで M が無相関</strong>(成分相関 0.12 / −0.03 / 0.31 / 0.07)で、
+      条件間の差を読めなかった。ε̂ の自己相関は <span class="num">0.24〜0.93</span>。<br>
+      <strong>言えたこと</strong>: 0.14 はほぼ文書平均の共有で、L を増やす根拠にならない(代理指標上は L=2 で十分)。
+      ただし M が再現しない以上、ラグの問いはその下流にある。seed 対照を入れていなければ
+      「L を変えると M が動く」と誤って結論していた。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-09-28〜29</div>
+    <div class="tl-title">GCL の退化解 — エンコーダが u を h に書き込む。u 選定を撤回</div>
+    <p class="small">
+      <strong>課題</strong>: M が seed 間で再現せず ε̂ が強く自己相関していた。学習不足か本物の失敗かが分からなかった。<br>
+      <strong>手順</strong>: (1) L=1・文書中心化で 40,000 steps × 2 seeds、2,500 steps ごとに記録。
+      (2) 標的トークンの表層クラス(syntax)を u に加えて ε̂ の自己相関つきで再スクリーニング。
+      (3) 各文書の u 系列を別文書のものと差し替えた対照(u の分布と自己相関は同じ、データとの対応だけ無い)と、
+      3 seeds で比較。(4) 学習済みモデル自身の h<sub>t−1</sub> から u を当てるプローブ。<br>
+      <strong>結果</strong>: 40k でも M の成分相関 <span class="num">0.06</span>、ε̂ の自己相関は
+      <span class="num">0.53 → 0.90</span> と学習とともに悪化。h の自己相関と ε̂ の自己相関の相関 <span class="num">+0.94</span>、
+      gcl と ε̂ の自己相関 <span class="num">−0.63</span>。
+      src_x_pos は h<sub>t−1</sub> から u を <span class="num">0.733</span>(対照 <span class="num">0.229</span>、PCA-5 では
+      <span class="num">0.327</span>、最頻率 0.325)、ε̂ の自己相関 <span class="num">0.568</span>(対照 <span class="num">0.097</span>)。
+      syntax は自己相関が低い(0.111)が、768 次元の x<sub>t</sub> から <span class="num">95.5%</span> で当たる = 現在トークンの関数。<br>
+      <strong>言えたこと</strong>: <strong>学習不足ではない</strong>。GCL は「エンコーダが u を h に書き込む」ことで最小化でき、
+      損失に A2 を課す項が無い。<strong>9/28 の判定基準(ln4 からの差)はこの退化解が最大化する量で、src_x_pos の採用は撤回</strong>。
+      速い u(syntax)は自己相関をすり抜けるが A4 で落ちる。
+      <strong>限界</strong>: 同一 seed でも gap が実行ごとに最大 0.072 ずれる(MPS)。自己充足と本物の変調は真値なしには区別しきれない。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-09-29</div>
+    <div class="tl-title">u を sentpos_x_linepos に再設計 — 最良だが自己充足は閉じない。u 中心化は漏れる</div>
+    <p class="small">
+      <strong>課題</strong>: 遅い u(文書・位置由来)は A2 を、現在トークン由来の速い u は A4 を破った。<br>
+      <strong>手順</strong>: 直前の文末記号・改行からの距離の積(18 ドメイン、過去だけ参照)を u にし、
+      3 seeds × 対照で gap・ε̂ 自己相関(文書内/オフセット)・学習済み h<sub>t−1</sub> からのプローブを測定。
+      中心化の影響を weight decay 3 水準で検査。<br>
+      <strong>結果</strong>: gap <span class="num">+0.356</span>(対照 −0.000)、文書内自己相関 <span class="num">0.326</span>(対照 0.019)、
+      h<sub>t−1</sub> から <span class="num">0.282</span>(最頻率 0.152、対照 0.145)。src_x_pos はそれぞれ +0.997 / 0.390 / 0.746。
+      u 中心化は既定の weight decay で学習が潰れ、weight decay 0 では<strong>対照の gap が +0.011 → +1.002</strong> に跳ねた。<br>
+      <strong>言えたこと</strong>: sentpos_x_linepos を採用するが、<strong>u の設計だけでは退化解を塞げない</strong>
+      (予測は半分外れた)。u ごとの中心化は入力に u を書き込むので使えず、9/28 の中心化ありの結果も読めない。
+      <strong>次</strong>: 損失側で A2 を課す。
     </p>
   </div>
 
