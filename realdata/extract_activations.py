@@ -9,9 +9,22 @@ Each document is run through the model once, as a single context truncated to
 --max-tokens-per-doc tokens. Tokens beyond that are dropped rather than chunked,
 so every stored activation has the full preceding context of its own document.
 
+Two optional additions (2026-09-29), both off by default so earlier runs are unchanged:
+
+  --replace-levels p_0,...,p_K  An exogenous auxiliary variable. For every token a level
+      k_t is drawn uniformly at random and the token is replaced, with probability p_k, by
+      a token drawn from the corpus unigram distribution. u_t = k_t is fixed before token t
+      is fed in and is independent of the text, so it can reach the activations only
+      through what the replacement does -- the way the synthetic data generates u. The
+      text-derived u's all failed because the activations encode them directly.
+  --save-entropy  Run the full model and store the entropy of the next-token distribution
+      at each position (an endogenous, uncertainty-type u, after Virolainen 2026).
+
 Output directory (results/realdata/<timestamp>_<tag>/):
     acts.npy     float16, (n_tokens, d_model), rows are concatenated documents
-    meta.npz     doc_id, pos, token_id (int32) and source_id (int16), per row
+    meta.npz     doc_id, pos, token_id (int32) and source_id (int16), per row. token_id is
+                 what the model saw; with --replace-levels also u_level (int8), replaced
+                 (bool) and orig_token_id (int32); with --save-entropy also entropy (float32)
     docs.json    per-document record: doc_id, line, source, offset, n_tokens, n_tokens_full
     config.json  run settings, source names, per-source token counts, git commit
 """
@@ -63,6 +76,24 @@ def run_to_layer(model, block, input_ids):
     finally:
         handle.remove()
     return captured["h"]
+
+
+def run_full(model, block, input_ids):
+    """Full forward pass. Returns the output of `block` and the next-token entropy per position."""
+    captured = {}
+
+    def hook(module, inputs, output):
+        captured["h"] = output[0] if isinstance(output, tuple) else output
+
+    handle = block.register_forward_hook(hook)
+    try:
+        with torch.no_grad():
+            logits = model(input_ids=input_ids).logits[0].float()
+            logp = torch.log_softmax(logits, dim=-1)
+            entropy = -(logp.exp() * logp).sum(dim=-1)
+    finally:
+        handle.remove()
+    return captured["h"], entropy
 
 
 def verify_layer_index(model, block, input_ids, layer):
@@ -142,6 +173,10 @@ def parse_args():
     p.add_argument("--device", default="auto", choices=["auto", "cpu", "mps", "cuda"])
     p.add_argument("--out-root", default=str(REPO_ROOT / "results" / "realdata"))
     p.add_argument("--tag", default="acts")
+    p.add_argument("--replace-levels", default="",
+                   help="comma-separated replacement probabilities, one per level of u (empty = off)")
+    p.add_argument("--replace-seed", type=int, default=0)
+    p.add_argument("--save-entropy", action="store_true")
     return p.parse_args()
 
 
@@ -172,6 +207,22 @@ def main():
     if not kept:
         raise RuntimeError("no documents left after filtering")
 
+    levels = [float(v) for v in args.replace_levels.split(",")] if args.replace_levels else []
+    if levels:
+        # Replacements come from the corpus unigram distribution, so a replaced token is
+        # an ordinary token in the wrong place rather than a never-seen id.
+        rng = np.random.default_rng(args.replace_seed)
+        all_ids = np.concatenate([np.asarray(d["ids"]) for d in kept])
+        vocab, counts = np.unique(all_ids, return_counts=True)
+        unigram = counts / counts.sum()
+        for doc in kept:
+            orig = np.asarray(doc["ids"], dtype=np.int64)
+            level = rng.integers(0, len(levels), size=len(orig))
+            replaced = rng.random(len(orig)) < np.asarray(levels)[level]
+            new = orig.copy()
+            new[replaced] = rng.choice(vocab, size=int(replaced.sum()), p=unigram)
+            doc.update(orig_ids=orig, ids=new.tolist(), u_level=level, replaced=replaced)
+
     sources = sorted({d["source"] for d in kept})
     source_to_id = {s: i for i, s in enumerate(sources)}
     n_tokens = sum(len(d["ids"]) for d in kept)
@@ -189,6 +240,12 @@ def main():
     pos = np.empty(n_tokens, dtype=np.int32)
     token_id = np.empty(n_tokens, dtype=np.int32)
     source_id = np.empty(n_tokens, dtype=np.int16)
+    extra = {}
+    if levels:
+        extra.update(u_level=np.empty(n_tokens, dtype=np.int8), replaced=np.empty(n_tokens, dtype=bool),
+                     orig_token_id=np.empty(n_tokens, dtype=np.int32))
+    if args.save_entropy:
+        extra["entropy"] = np.empty(n_tokens, dtype=np.float32)
 
     doc_records = []
     max_abs = 0.0
@@ -197,7 +254,13 @@ def main():
     for i, doc in enumerate(kept):
         ids = doc["ids"]
         n = len(ids)
-        h = run_to_layer(model, block, torch.tensor([ids], device=device))[0].float().cpu().numpy()
+        input_ids = torch.tensor([ids], device=device)
+        if args.save_entropy:
+            h, entropy = run_full(model, block, input_ids)
+            extra["entropy"][offset : offset + n] = entropy.cpu().numpy()
+            h = h[0].float().cpu().numpy()
+        else:
+            h = run_to_layer(model, block, input_ids)[0].float().cpu().numpy()
         max_abs = max(max_abs, float(np.abs(h).max()))
         if max_abs >= FLOAT16_MAX:
             raise OverflowError(f"activation magnitude {max_abs:.1f} does not fit in float16 (doc line {doc['line']})")
@@ -207,6 +270,10 @@ def main():
         pos[offset : offset + n] = np.arange(n, dtype=np.int32)
         token_id[offset : offset + n] = ids
         source_id[offset : offset + n] = source_to_id[doc["source"]]
+        if levels:
+            extra["u_level"][offset : offset + n] = doc["u_level"]
+            extra["replaced"][offset : offset + n] = doc["replaced"]
+            extra["orig_token_id"][offset : offset + n] = doc["orig_ids"]
         doc_records.append({
             "doc_id": i,
             "line": doc["line"],
@@ -223,7 +290,7 @@ def main():
 
     acts.flush()
     del acts
-    np.savez(out_dir / "meta.npz", doc_id=doc_id, pos=pos, token_id=token_id, source_id=source_id)
+    np.savez(out_dir / "meta.npz", doc_id=doc_id, pos=pos, token_id=token_id, source_id=source_id, **extra)
     with open(out_dir / "docs.json", "w", encoding="utf-8") as f:
         json.dump(doc_records, f, ensure_ascii=False)
 
@@ -256,6 +323,10 @@ def main():
         "docs_per_source": dict(docs_per_source.most_common()),
         "elapsed_sec": round(time.time() - start, 1),
         "git": git_commit(),
+        "replace_levels": levels,
+        "replace_seed": args.replace_seed if levels else None,
+        "replaced_fraction": float(extra["replaced"].mean()) if levels else 0.0,
+        "save_entropy": args.save_entropy,
     }
     with open(out_dir / "config.json", "w", encoding="utf-8") as f:
         json.dump(config, f, ensure_ascii=False, indent=2)

@@ -161,6 +161,21 @@ def build_u_candidates(meta, rows, sources, rng, tables=None):
         "src_x_pos": {"labels": product, "names": None},
         "random": {"labels": rng.permutation(source_id), "names": None},
     }
+    # Exogenous u (2026-09-29): the replacement level drawn at random for each token by
+    # extract_activations.py --replace-levels. Independent of the text and fixed before
+    # the token is fed in, like u in the synthetic data.
+    if "u_level" in meta:
+        _, level = np.unique(meta["u_level"][rows], return_inverse=True)
+        candidates["replace_level"] = {"labels": level, "names": None}
+    # Endogenous, uncertainty-type u (after Virolainen 2026, where a lagged uncertainty
+    # index modulates the shock scale): entropy of the model's prediction made at t-1,
+    # i.e. its uncertainty about token t, cut into quantile bins. Determined before
+    # token t, but computed by the model from the same text.
+    if "entropy" in meta:
+        prev_entropy = meta["entropy"][rows - 1]
+        edges = np.quantile(prev_entropy, np.linspace(0, 1, 9)[1:-1])
+        candidates["entropy_prev"] = {"labels": np.searchsorted(edges, prev_entropy),
+                                      "names": [f"q{i}" for i in range(8)]}
     if tables is not None:
         token_id = meta["token_id"]
         doc_id = meta["doc_id"]
@@ -180,6 +195,22 @@ def build_u_candidates(meta, rows, sources, rng, tables=None):
                                return_inverse=True)
         sent_names = _edge_names(SENT_POS_EDGES)
         line_names = _edge_names(LINE_POS_EDGES)
+        # The design in docs/papers/定式化.md specifies u = (domain, position, syntax). Its
+        # syntax (the current token's class) reads eps_t and fails A4, so the three-way
+        # combination is built with the *previous* token's class instead (2026-09-29):
+        # determined by the past, and changing on nearly every token. It is still readable
+        # from x_{t-1}, so A4's second half (not a function of the window) is at risk.
+        _, prevsyn = np.unique(tables["class"][token_id[rows - 1]], return_inverse=True)
+        source_id_rows = meta["source_id"][rows].astype(np.int64)
+        _, src_sent_prev = np.unique(
+            (source_id_rows * (sentpos.max() + 1) + sentpos) * (prevsyn.max() + 1) + prevsyn,
+            return_inverse=True)
+        _, sent_line_prev = np.unique(
+            (sentpos * (linepos.max() + 1) + linepos) * (prevsyn.max() + 1) + prevsyn,
+            return_inverse=True)
+        candidates["prevsyn"] = {"labels": prevsyn, "names": None}
+        candidates["src_x_sent_x_prevsyn"] = {"labels": src_sent_prev, "names": None}
+        candidates["sent_x_line_x_prevsyn"] = {"labels": sent_line_prev, "names": None}
         candidates["sentpos"] = {"labels": sentpos,
                                  "names": [sent_names[i] for i in sent_bins]}
         candidates["linepos"] = {"labels": linepos,

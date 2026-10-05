@@ -31,9 +31,10 @@ import torch.nn.functional as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "synthetic"))
 from gcl_sae.data import generate_orthonormal_U  # noqa: E402
-from gcl_sae.losses import notears_acyclicity_penalty  # noqa: E402
+from gcl_sae.losses import innovation_penalty, notears_acyclicity_penalty  # noqa: E402
 from gcl_sae.model import OvercompleteTemporalCausalGCLSAE  # noqa: E402
 
+from compare_m import seed_agreement  # noqa: E402
 from extract_activations import load_run  # noqa: E402
 from screening import build_u_candidates, save_json  # noqa: E402
 from screening import series_autocorrelation, time_shuffled_control  # noqa: E402
@@ -82,6 +83,10 @@ def parse_args():
     p.add_argument("--matched-control", action="store_true",
                    help="also train on a control whose u keeps the candidate's "
                         "temporal structure but loses its alignment to the data")
+    p.add_argument("--innovation", type=float, default=0.0,
+                   help="coefficient of the A2 innovation penalty, corr(eps_t, h_(t-1))^2 "
+                        "(gcl_sae/losses.py). Zero at the true solution; aimed at the "
+                        "degenerate one found on 2026-09-29. 0 reproduces earlier runs.")
     p.add_argument("--seeds", default="0,1,2",
                    help="one model per seed per candidate; single-seed rankings were "
                         "shown not to be reproducible (2026-09-28)")
@@ -103,16 +108,34 @@ def resolve_device(name):
     return torch.device("cpu")
 
 
-def build_pairs(meta, config, min_pos, keep_whitespace, model_name):
-    """Rows usable as window targets: same document, position >= min_pos."""
+# Characters that make a token "punctuation only" (2026-10-04). Code operators such as
+# + = { } < > ! are deliberately not here: they showed up as content-bearing axes, while
+# these delimiters took over the latent components (the same delimiter dominance as the
+# top principal directions, 2026-09-28).
+PUNCT_CHARS = set(".,;:!?'\"`/\\()[]-–—…、。！？・")
+
+
+def build_pairs(meta, config, min_pos, keep_whitespace, model_name, drop_punct=False):
+    """Rows usable as window targets: same document, position >= min_pos.
+
+    Whitespace-only targets are dropped unless keep_whitespace; with drop_punct, targets
+    made only of punctuation (PUNCT_CHARS) are dropped too. Only the target is filtered --
+    the token before it can still be anything, since the window keeps the real sequence.
+    """
     pos = meta["pos"]
     usable = pos >= min_pos
-    if not keep_whitespace:
+    if not keep_whitespace or drop_punct:
         from transformers import AutoTokenizer
         tokenizer = AutoTokenizer.from_pretrained(model_name)
-        whitespace = {i for tok, i in tokenizer.get_vocab().items()
-                      if not tokenizer.convert_tokens_to_string([tok]).strip()}
-        usable &= ~np.isin(meta["token_id"], list(whitespace))
+        texts = {i: tokenizer.convert_tokens_to_string([tok])
+                 for tok, i in tokenizer.get_vocab().items()}
+        if not keep_whitespace:
+            whitespace = [i for i, t in texts.items() if not t.strip()]
+            usable &= ~np.isin(meta["token_id"], whitespace)
+        if drop_punct:
+            punct = [i for i, t in texts.items()
+                     if t.strip() and set(t.strip()) <= PUNCT_CHARS]
+            usable &= ~np.isin(meta["token_id"], punct)
     return np.flatnonzero(usable)
 
 
@@ -172,7 +195,7 @@ def diagnose(model, fetch, labels, probe_idx, eval_idx, eval_doc, eval_pos, devi
     """
     te_prev, te_cur, eps = latents_and_eps(model, fetch, eval_idx, device)
     tr_prev, tr_cur, _ = latents_and_eps(model, fetch, probe_idx, device)
-    return {
+    return te_cur, {
         "eps_acf": series_autocorrelation(eps, eval_doc, eval_pos, ACF_LAGS),
         "h_acf": series_autocorrelation(te_cur, eval_doc, eval_pos, ACF_LAGS),
         "eps_acf_split": acf_split(eps, eval_doc, eval_pos, np.random.default_rng(seed + 9)),
@@ -257,6 +280,7 @@ def train_one(name, labels, acts, rows, train_idx, val_idx, args, device, norm_f
             + COEFFS["z_sparsity"] * torch.abs(out["z_hat"]).mean()
             + COEFFS["gcl"] * out["gcl_loss"]
             + COEFFS["notears"] * notears_penalty(M_current)
+            + args.innovation * innovation_penalty(out["eps_hat"], out["h_hat"][:, 0, :])
         )
         loss.backward()
         optimizer.step()
@@ -346,23 +370,33 @@ def main():
         for variant, variant_labels in variants.items():
             key = name if variant == "real" else f"{name}~matched"
             fetch = make_fetch(acts, rows, norm_factor, domain_means, variant_labels)
-            per_seed = {}
+            per_seed, fitted = {}, {}
             for seed in seeds:
                 model, res = train_one(f"{key}/s{seed}", variant_labels, acts, rows,
                                        train_idx, val_idx, args, device, norm_factor,
                                        domain_means, seed)
                 # The gap alone cannot tell a real scale modulation from the encoder
                 # manufacturing one (2026-09-28/29), so measure what separates them.
-                res.update(diagnose(model, fetch, variant_labels, probe_idx, eval_idx,
-                                    eval_doc, eval_pos, device, seed))
+                h_eval, diag = diagnose(model, fetch, variant_labels, probe_idx, eval_idx,
+                                        eval_doc, eval_pos, device, seed)
+                res.update(diag)
+                fitted[str(seed)] = {
+                    "h": h_eval,
+                    "M": model.get_M().detach().cpu().numpy().astype(np.float64),
+                    "B": [model.B.detach().cpu().numpy().astype(np.float64)],
+                }
                 split, probe = res["eps_acf_split"], res["h_probe"]["prev"]
                 print(f"[{key}/s{seed}] gap {res['gap_to_ln4']:+.4f} "
                       f"eps_acf within {split['within']:.3f} offset {split['offset_floor']:.3f} "
                       f"| u<-h_prev {probe['accuracy']:.3f} (majority {probe['majority']:.3f})")
                 per_seed[str(seed)] = res
+            # M must agree across seeds before anything built on it can be read.
+            agreement = seed_agreement(fitted)
             results[key] = {"n_domains": int(variant_labels.max()) + 1,
                             "persistence": label_persistence(variant_labels, doc_of_row,
                                                              meta["pos"][rows]),
+                            "M_seed_agreement": agreement,
+                            "M": {s: f["M"].tolist() for s, f in fitted.items()},
                             "seeds": per_seed, **aggregate(per_seed)}
 
     # The shuffled-u control sets the noise floor: a finite batch lets the scorer shave a
@@ -386,19 +420,24 @@ def main():
         "candidates": results,
     })
 
-    print(f"\nmedian over {len(seeds)} seeds. hold = P(u_t == u_(t-1)); "
-          f"u<-h_prev = A4 probe on the model's own h_(t-1) (majority rate in brackets).")
+    print(f"\nmedian over {len(seeds)} seeds (innovation={args.innovation}). "
+          f"hold = P(u_t == u_(t-1)); u<-h_prev = A4 probe on the model's own h_(t-1) "
+          f"(majority rate in brackets); M agree = correlation of M's entries across seed "
+          f"pairs after alignment (h match = how well the coordinates correspond).")
     print(f"{'u':26s} {'dom':>4s} {'hold':>6s} {'gap':>22s} {'acf within':>11s} "
-          f"{'acf offset':>11s} {'u<-h_prev':>16s}")
+          f"{'acf offset':>11s} {'u<-h_prev':>16s} {'M agree':>8s} {'h match':>8s}")
     for name, res in results.items():
         g = res["gap"]
         hold = res["persistence"]
+        agree = res["M_seed_agreement"]
         print(f"{name:26s} {res['n_domains']:4d} "
               f"{('-' if hold is None else f'{hold:6.3f}')} "
               f"{g['median']:+8.3f} [{g['min']:+.3f},{g['max']:+.3f}] "
               f"{res['eps_acf_within']['median']:11.3f} "
               f"{res['eps_acf_offset']['median']:11.3f} "
-              f"{res['h_probe_prev']['median']:8.3f} ({res['h_probe_majority']['median']:.3f})")
+              f"{res['h_probe_prev']['median']:8.3f} ({res['h_probe_majority']['median']:.3f}) "
+              + (f"{agree['median_corr_of_entries']:8.3f} {agree['median_h_match']:8.3f}"
+                 if agree else f"{'-':>8s} {'-':>8s}"))
 
     if args.matched_control:
         print(f"\n{'u':26s} {'gap real':>9s} {'gap matched':>12s} {'excess':>8s}")
