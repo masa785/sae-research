@@ -610,7 +610,78 @@
           u は位置も動かしている(|平均|/スケール 加重平均 <span class="num">0.223</span>)が、
           <strong>u ごとの中心化は入力に u を書き込むので使えない</strong>(対照の gap が +0.011 → +1.002)。<br>
           → 次は<strong>損失側で A2 を課す</strong>(ε̂ の文書内自己相関への罰則など)。合成データで同定を壊さないか確かめられる</td>
-        <td><span class="badge active">採用(限界あり)</span></td>
+        <td><span class="badge done">後継あり</span></td>
+      </tr>
+      <tr>
+        <td>A2 の罰則(2026-09-29)</td>
+        <td><strong>損失側で A2 を課しても退化解は塞げず、合成データでは構造の復元を悪化させた</strong>。
+          罰則は ε<sub>t</sub> と h<sub>t−1</sub> の相関の二乗(真の解で母集団上ゼロ)。
+          実データでは係数 1 で自己相関は消えたが、書き込みはほぼ残った(h<sub>t−1</sub> から
+          <span class="num">0.278 → 0.243</span>、最頻率 0.152)。係数 10 は GCL ごと止めた。
+          合成データ(h_dim=5、10 seeds)では係数 1 でも <strong>F1 <span class="num">0.948 → 0.874</span>(p=0.013)</strong>、
+          MCC は不変。→ <strong>不採用</strong></td>
+        <td><span class="badge fail">不採用</span></td>
+      </tr>
+      <tr>
+        <td>3 成分の u(2026-09-29)</td>
+        <td>設計どおり domain × position × syntax を、syntax を<strong>直前トークン</strong>の表層クラスに置き換えて組んだ。
+          <strong>domain なし(93 ドメイン)は自己相関が消え</strong>(<span class="num">0.297 → −0.023</span>)gap も上がった
+          (<span class="num">+0.345 → +0.548</span>)が、<strong>書き込みは残る</strong>(最頻率の 2 倍)。
+          <strong>domain ありは遅い退化が戻った</strong>(オフセット <span class="num">0.443</span>)。
+          → u の最良候補を <strong>sent_x_line_x_prevsyn</strong> に更新</td>
+        <td><span class="badge done">完了</span></td>
+      </tr>
+      <tr>
+        <td>M の再現性(2026-09-29)</td>
+        <td><strong>最良の u で 20,000 steps × 5 seeds 回しても、M は seed 間で揃わない</strong>。
+          一致度(座標を合わせた後の非対角成分の相関)は <span class="num">0.08〜0.23</span>(最終 0.109)で、
+          <strong>無関係な解どうしの 0.27 と同じ水準</strong>。GCL が何も学ばない対照(<span class="num">0.213</span>)より良くならない。
+          プローブは学習とともに偶然水準 <span class="num">0.095</span> から <span class="num">0.24</span> まで上がる
+          = <strong>書き込みが学習の中で育つ</strong>。<br>
+          u 側・損失側・学習の長さの 3 方向で M は再現しなかった。→ <strong>実データの章を「テキスト由来の補助変数は
+          エンコーダに書き込まれる。その検出方法と、素朴な判定基準の汚染」に切り替える提案</strong>。
+          9/11 の実応用の主軸(M と共起の比較)を取り下げることになるので<strong>教員と相談して決める</strong></td>
+        <td><span class="badge done">決着(10/02)</span></td>
+      </tr>
+      <tr>
+        <td>外生的な u と内生的な u(2026-09-30)</td>
+        <td><strong>外から操作できる u はスケールを変えず、スケールを変える u は内側から読める</strong>。
+          トークンをランダムに置き換える率(外生的)は gap <span class="num">0</span>、SV 比 <span class="num">1.51</span>
+          ── 置換は表現の向きを変えるがトークンごとの変化量は変えない(置換トークン <span class="num">20.7</span> 対
+          その他 <span class="num">21.4</span>)。予測エントロピー(内生的)は gap <span class="num">+0.539</span> だが
+          当て率が最頻値の <span class="num">3.3</span> 倍。<br>
+          <strong>方針(10/02、教員と相談)</strong>: M の seed 間一致は判定に使わない。u は文内×行内の位置×直前の
+          トークンの種類のまま、ラグ数の決定と共起 vs M の比較に進む。書き込みは卒論の限界として書く</td>
+        <td><span class="badge done">完了</span></td>
+      </tr>
+      <tr>
+        <td>補助変数の比較表(2026-10-04)</td>
+        <td>全候補を<strong>同じデータ・同じ条件(3 seeds)</strong>で測り直し、1 枚の表にした。採用は
+          <strong>文内×行内の位置×直前のトークンの種類</strong>のまま ── gap <span class="num">0.600</span>、
+          自己相関 <span class="num">−0.021</span>、当て率 <span class="num">0.220</span>(最頻値 0.095)</td>
+        <td><span class="badge done">完了</span></td>
+      </tr>
+      <tr>
+        <td>ラグ数(2026-10-02)</td>
+        <td><strong>L = 1 を採用</strong>。L = 2 でもラグ 2 の自己相関は減らず(<span class="num">0.067</span> 対
+          <span class="num">0.061</span>)、1 本は学習が壊れた。L = 1 のモデル 3 本を本学習として保存</td>
+        <td><span class="badge done">決着</span></td>
+      </tr>
+      <tr>
+        <td>共起と M の比較(2026-10-06)</td>
+        <td><strong>共起の 3 種類(共通の原因・間接の経路・持ち越し)を M で分けた実例が得られた</strong>。
+          句読点を学習の標的から外すと成分が内容寄りになり(医学の語彙・接続語・前置詞・コード記号)、M から予想される
+          共起と実測の一致も <span class="num">0.83〜0.90</span> に上がった。<br>
+          例: 「コード ↔ 接続語」の成分と「記号 ↔ 技術的な名詞」の成分は一緒に動く(<span class="num">0.14</span>)が、
+          直接の関係は無く、どちらも「文章 ↔ 数式・コード演算子」の成分に動かされている(共通の原因)。<br>
+          限界: 軸の多くがコード ↔ 文章のジャンル差、例の共起は小さい(0.14〜0.22)、u の書き込みは残る</td>
+        <td><span class="badge active">発表に使う</span></td>
+      </tr>
+      <tr>
+        <td>従来手法のデータ(2026-10-05)</td>
+        <td><code>examples/</code> も pile-uncopyrighted を<strong>先頭から同じ順</strong>で読んでいた。違いは文書数
+          (約 1 万 6 千 対 997)と長さ(64 対 1024 トークン)。実データで比べるかは教員と決める</td>
+        <td><span class="badge todo">未決</span></td>
       </tr>
     </tbody>
   </table>
@@ -639,7 +710,7 @@
 <footer class="foot">
   数値はすべて実測値。一次資料は <code>docs/RESEARCH_LOG.md</code> と <code>results/synthetic/</code>。
   本ページの数値は 2026-08-04 までの内容を反映(2026-09-04 / 09-06 / 09-08 のスケール・容量実験は未反映)。
-  残タスクと発見は 2026-09-29 まで反映済み。
+  残タスクと発見は 2026-10-06 まで反映済み。
 </footer>
 
 </main>

@@ -1546,6 +1546,88 @@ Phase A の最後の関門「エンコーダ込みでの GCL 必要性の実証�
     </p>
   </div>
 
+  <div class="tl-item">
+    <div class="tl-date">2026-09-29</div>
+    <div class="tl-title">A2 の罰則は効かず害がある / 3 成分の u は自己相関を消すが書き込みは残る</div>
+    <p class="small">
+      <strong>課題</strong>: u の設計だけでは退化解を塞げなかった。損失側の対策と、設計書どおりの 3 成分の u が残っていた。<br>
+      <strong>手順</strong>: (1) ε<sub>t</sub> と h<sub>t−1</sub> の相関の二乗への罰則を、実データ(係数 0/1/10 × 3 seeds × 対照)と
+      合成データ(h_dim=5、係数 1/10 × 10 seeds、基準は 9/5 のランをビット単位の一致を確かめて再利用)で検証。
+      (2) syntax を直前トークンの表層クラスに置き換えた 3 成分の u を、domain あり/なしで 3 seeds × 対照。<br>
+      <strong>結果</strong>: 罰則は実データで書き込みを止めず(<span class="num">0.278 → 0.243</span>)、
+      合成データで <strong>F1 <span class="num">0.948 → 0.874</span>(p=0.013)</strong>。
+      3 成分の u は domain なしで自己相関 <span class="num">−0.023</span>・gap <span class="num">+0.548</span> と改善したが
+      書き込みは最頻率の 2 倍で残り、domain ありは遅い退化が戻った(オフセット <span class="num">0.443</span>)。<br>
+      <strong>言えたこと</strong>: 罰則は不採用。「真の解で母集団上ゼロなら無害」は学習では成り立たない。
+      u の最良候補は sent_x_line_x_prevsyn に更新。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-09-29</div>
+    <div class="tl-title">長く回しても M は揃わない — 実データの章の切り替えを提案。文献では補助変数が働く例はすべて外生的</div>
+    <p class="small">
+      <strong>課題</strong>: 最良の u でも 3000 steps では M の seed 間一致が低かった。長く回せば揃うかで Phase C の筋が決まる。<br>
+      <strong>手順</strong>: sent_x_line_x_prevsyn、20,000 steps × 5 seeds、対照つき、2500 steps ごとに全 10 ペアの M の一致を記録。
+      一致度の測り方は、同一解を並べ替えたもの同士(1.000)と無関係な解同士(0.266)で検証した。並行して文献調査。<br>
+      <strong>結果</strong>: M の一致は <span class="num">0.08〜0.23</span>(最終 0.109)で上がらず、GCL が何も学ばない対照
+      (<span class="num">0.213</span>)と同水準。プローブは学習とともに <span class="num">0.095 → 0.24</span> に育った。
+      文献: TCL の MEG 実験に同じ現象(セッション間の人工的な差を学習)と、判別をセッション内に限る対策の記述。
+      IIA・Virolainen(2026)など補助変数が働く例はすべて外生的な u。LLM の同定研究は補助変数を使っていない。<br>
+      <strong>言えたこと</strong>: u 側・損失側・学習の長さのどれでも M は再現しない。
+      <strong>実データの章を「テキスト由来の補助変数はエンコーダに書き込まれる。その検出方法と判定基準の汚染」に切り替える提案</strong>
+      (教員と相談)。新規性の差分表に Virolainen を加える必要がある。
+    </p>
+  </div>
+
+
+  <div class="tl-item">
+    <div class="tl-date">2026-09-30</div>
+    <div class="tl-title">外生的な u はスケールを変えず、内生的な u は読まれる — ジレンマを両側で確認</div>
+    <p class="small">
+      <strong>課題</strong>: テキストから作った u はすべて書き込まれた。文献では補助変数が働く例はどれも u が外生的だった。<br>
+      <strong>手順</strong>: 抽出器にトークンのランダム置換(水準をトークンごとに乱数で選ぶ、平均置換率 10.4%)と
+      予測エントロピーの保存を追加。置換率(外生的)とエントロピー(内生的)を 3 seeds × 対照でスクリーニングし、
+      置換あり・自然文の活性化を同じ位置で直接比較した。<br>
+      <strong>結果</strong>: 置換率は gap <span class="num">0</span>・SV 比 <span class="num">1.51</span>。
+      置換トークンは自然文から <span class="num">23.0</span> ずれるが、トークンごとの変化量は
+      <span class="num">20.7</span>(その他 <span class="num">21.4</span>)で増えない。
+      エントロピーは gap <span class="num">+0.539</span>、当て率は最頻値の <span class="num">3.3</span> 倍。<br>
+      <strong>言えたこと</strong>: 外から操作できる u は表現の向きだけを変え、スケールを手がかりにする GCL には見えない。
+      スケールを変える u は内側から読める。<strong>10/02 に教員と相談し、M の seed 間一致は判定に使わないことになった</strong>。
+      ラグ数の決定と共起 vs M の比較に進む。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-10-02</div>
+    <div class="tl-title">ラグ数は L = 1 — L = 2 にしてもラグ 2 の自己相関は減らない</div>
+    <p class="small">
+      <strong>課題</strong>: M の seed 間一致を判定に使わない方針になり、ラグ数を A2 の側から決める必要があった。<br>
+      <strong>手順</strong>: 採用した u で L ∈ {1, 2} × 3 seeds × 20,000 steps。ε̂ の文書内自己相関をラグ 1・2・4・8 で比較し、
+      学習済みモデルを保存した。<br>
+      <strong>結果</strong>: ラグ 2 の自己相関は L = 1 で <span class="num">0.065 / 0.074 / 0.062</span>、L = 2 で
+      <span class="num">0.068 / 0.038 / 0.084</span>。L = 2 の 1 本は学習が壊れた(gcl <span class="num">2.075</span>)。<br>
+      <strong>言えたこと</strong>: L = 1 を採用。どちらでもラグ 2 に 0.06〜0.08 が残り、限界として書く。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-10-04〜06</div>
+    <div class="tl-title">共起と M の比較 — 共通の原因・間接の経路・持ち越しの実例がそろった</div>
+    <p class="small">
+      <strong>課題</strong>: 実応用の主張「共起は直接の影響・共通の原因・持ち越しを区別しないが M は分ける」を実データで示す。<br>
+      <strong>手順</strong>: 保存したモデルで、成分の組ごとに同じトークンでの相関・過去を除いた相関・M を並べ、M から予想される
+      共分散をノイズ源ごとの寄与に分解した(<code>analyze_cooccur.py</code>)。最初のモデルは成分の多くが <code>.</code> と
+      <code>/</code> の軸だったので、句読点だけのトークンを学習の標的から外して学習し直した。並行して全候補の比較表を作り直し、
+      従来手法のデータ源も確認した。<br>
+      <strong>結果</strong>: 句読点を外すと成分が内容寄りになり(医学の語彙、ソフトウェアの名詞、接続語、前置詞、コード記号)、
+      M による共起の説明の一致は <span class="num">0.90 / 0.83 / 0.83</span>。3 種類すべての実例が得られた。
+      自己相関は上がったが、大部分は評価する行の違い(句読点ありのモデルでも句読点を除いて評価すると 0.04〜0.16)。<br>
+      <strong>言えたこと</strong>: 実応用の主張の形ができた。発表の実例には句読点なしのモデルを使う。
+      限界は、軸の多くがジャンル差であること、共起が小さいこと、u の書き込みが残ること。
+    </p>
+  </div>
 </div>
 </section>
 
