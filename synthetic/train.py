@@ -37,6 +37,7 @@ from gcl_sae.losses import (
     anchor_support_loss,
     diagonal_persistence_loss,
     notears_acyclicity_penalty,
+    innovation_penalty,
 )
 from gcl_sae.model import OvercompleteTemporalCausalGCLSAE
 from gcl_sae.postprocess import run_lingam_postprocess
@@ -195,6 +196,8 @@ def main():
                 # スケール正規化ロス (仮定A5Block: 正規化制約)
                 eps_var = torch.var(eps_hat_batch, dim=0)  # 各次元の分散 (h_dim,)
                 scale_loss = torch.mean((eps_var - 1.0) ** 2)
+                # A2 の革新性: eps_t は h_{t-1} と無相関(係数 0 なら従来と同一の計算経路)
+                innovation_loss = innovation_penalty(eps_hat_batch, H_hat_batch[:, 0, :])
 
                 # ウォームアップされた係数を取得
                 c_kl = loss_scheduler.get("kl_div", step)
@@ -206,6 +209,7 @@ def main():
                 c_anchor_M = loss_scheduler.get("anchor_M", step)
                 c_anchor_B = loss_scheduler.get("anchor_B", step)
                 c_scale = loss_scheduler.get("scale", step)
+                c_innov = loss_scheduler.get("innovation", step)
 
                 loss = (
                     recon_loss
@@ -218,6 +222,7 @@ def main():
                     + c_anchor_M * anchor_M_loss
                     + c_anchor_B * anchor_B_loss
                     + c_scale * scale_loss
+                    + c_innov * innovation_loss
                 )
 
                 loss.backward()
@@ -237,6 +242,7 @@ def main():
                         "anchor_M_loss": anchor_M_loss.item(),
                         "anchor_B_loss": anchor_B_loss.item(),
                         "scale_loss": scale_loss.item(),
+                        "innovation_loss": innovation_loss.item(),
                         "z_sparsity_loss": z_sparsity_loss.item(),
                         "B_sparsity_loss": B_sparsity_loss.item(),
                         "M_sparsity_loss": M_sparsity_loss.item(),

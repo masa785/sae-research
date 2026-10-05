@@ -62,6 +62,33 @@ def diagonal_persistence_loss(B, margin=0.1):
     return F.relu(margin - diag).mean()
 
 
+def innovation_penalty(eps, h_prev, eps_floor=1e-6):
+    """eps_t と h_{t-1} のバッチ内相互相関の二乗平均(A2 の革新性、2026-09-29)。
+
+    A2 のもとで eps_t は革新であり E[eps_t | 過去] = 0。**スケールは u_t に依存してよく、
+    u_t は過去から予測できることもある**ので |eps_t| が h_{t-1} に依存するのは真のモデルでも
+    起こる。しかし平均はゼロのまま動かない。したがって eps_t と h_{t-1} の線形相関は真の解
+    (および同値類 ĥ = PD h + c のすべて)で母集団上ゼロであり、この項は同定解を歪めない。
+
+    効くのは実データで観測した退化解に対して: エンコーダが u を読める遅い特徴を h に
+    書き込むと、eps_t = (I-M) h_t - B h_{t-1} がその特徴を h_{t-1} ごと受け継ぎ、h_{t-1} と
+    強く相関する(realdata 2026-09-29)。損失はこれまで A2 を仮定するだけで課していなかった。
+
+    相関(共分散ではなく)にしてあるのは、eps や h の全体スケールを縮めるだけで罰則を
+    回避できないようにするため。
+
+    Args:
+        eps: (batch, h_dim) 推定ノイズ eps_hat_t
+        h_prev: (batch, h_dim) 1 時刻前の潜在 h_hat_{t-1}
+    """
+    e = eps - eps.mean(dim=0, keepdim=True)
+    h = h_prev - h_prev.mean(dim=0, keepdim=True)
+    cov = e.T @ h / e.shape[0]
+    denom = e.std(dim=0, unbiased=False)[:, None] * h.std(dim=0, unbiased=False)[None, :]
+    corr = cov / (denom + eps_floor)
+    return (corr ** 2).mean()
+
+
 class LossWeightScheduler:
     """
     再構成損失を先に安定させてから、GCL・NOTEARS・アンカー損失を

@@ -45,6 +45,7 @@ def _default_target_coeffs():
         "anchor_M": 0.3,     # [v2] Mのアンカーサポート正則化
         "anchor_B": 0.1,     # [v2] Bの対角持続性正則化
         "scale": 0.0,
+        "innovation": 0.0,   # A2 の革新性の罰則(2026-09-29)。0 なら従来と完全に同一
     }
 
 
@@ -60,6 +61,7 @@ def _default_warmup_start():
         "anchor_M": 10_000,  # NOTEARSがある程度効いてから開始
         "anchor_B": 10_000,
         "scale": 0,
+        "innovation": 0,
     }
 
 
@@ -74,6 +76,7 @@ def _default_warmup_end():
         "anchor_M": 30_000,
         "anchor_B": 30_000,
         "scale": 0,
+        "innovation": 0,
     }
 
 
