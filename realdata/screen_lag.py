@@ -95,6 +95,10 @@ def parse_args():
     p.add_argument("--batch-size", type=int, default=1024)
     p.add_argument("--h-dim", type=int, default=5)
     p.add_argument("--z-dim", type=int, default=20)
+    p.add_argument("--topk", type=int, default=0,
+                   help="active z units kept by TopK; 0 means h_dim (the old setting). "
+                        "topk = h_dim leaves no slack in h = U^T z and breaks structure recovery "
+                        "from h_dim = 6 on (synthetic, 2026-10-06); use 2 * h_dim")
     p.add_argument("--hidden-dim", type=int, default=64)
     p.add_argument("--lr", type=float, default=8e-3)
     p.add_argument("--wd", type=float, default=6e-4)
@@ -157,7 +161,7 @@ def train_one(tag, fetch, labels, train_idx, val_idx, n_lags, seed, args, device
     U = generate_orthonormal_U(args.z_dim, args.h_dim)
     model = MultiLagGCLSAE(
         x_dim=args.x_dim, h_dim=args.h_dim, z_dim=args.z_dim, U=U,
-        num_domains=n_domains, hidden_dim=args.hidden_dim, topk=args.h_dim,
+        num_domains=n_domains, hidden_dim=args.hidden_dim, topk=args.topk or args.h_dim,
         M_mask="off_diag", M_scale=2.0, gcl_score_form="k1", gcl_neg_resample=True,
         n_lags=n_lags,
     ).to(device)

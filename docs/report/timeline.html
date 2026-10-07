@@ -1628,6 +1628,55 @@ Phase A の最後の関門「エンコーダ込みでの GCL 必要性の実証�
       限界は、軸の多くがジャンル差であること、共起が小さいこと、u の書き込みが残ること。
     </p>
   </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-10-06</div>
+    <div class="tl-title">段差の原因は topk = h_dim — topk を 2 h_dim にすると完全に戻る</div>
+    <p class="small">
+      <strong>課題</strong>: 構造の復元が h_dim = 5 → 6 で段差状に落ち、原因が未特定だった(9/12)。<br>
+      <strong>手順</strong>: h_dim = 6 で hidden_dim 64 → 128、topk 6 → 12、topk 6 → 24 を 1 つずつ × 10 seeds。
+      TopK が残す行の組のつぶれ具合(最小特異値)も、モデルと同じ U で調べた。<br>
+      <strong>結果</strong>: F1 は基準 <span class="num">0.738</span>、hidden_dim 128 で <span class="num">0.829</span>、
+      topk 12 で <span class="num">0.948</span>、topk 24 で <span class="num">0.949</span>(h_dim = 5 は 0.948)。
+      topk = h_dim では h_dim = 6 で行の組の 47% がつぶれ気味、topk = 2 h_dim では 0%。<br>
+      <strong>言えたこと</strong>: 段差の原因は次元ではなく topk の余裕。標準は topk = 2 h_dim。成分を 5 より増やせるので、
+      実データの成分が形式の違いに使い切られる問題への手当てになる。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-10-07</div>
+    <div class="tl-title">実データで成分を 10 に増やす — 語群は内容寄りになるが、M による共起の説明は崩れる</div>
+    <p class="small">
+      <strong>課題</strong>: h_dim = 5 の成分の多くがコード ↔ 文章のジャンル差だった。topk = 2 h_dim なら成分を増やせる見込みになった。
+      結果の出力も成分ごとの極端なトークンだけで、成分どうしの関係が読みにくかった。<br>
+      <strong>手順</strong>: h_dim 10・topk 20・句読点なし・L = 1 × 3 seeds × 20,000 steps。成分の語群を「よく出る語の平均値」で決め直し、
+      従来研究の表3 の形の表(原因の語群 → 結果の語群、係数)と成分 × 成分のヒートマップを出すようにした。<br>
+      <strong>結果</strong>: 語群は内容寄りになった(Ethernet / DNS / database、apartment / network / storage など)。
+      一方で M による共起の説明の一致は <span class="num">0.90 / 0.83 / 0.83</span> → <span class="num">0.55 / 0.38 / 0.20</span>、
+      3 本中 2 本で同じ軸を 2 本で持つ重複(相関 ±0.87〜1.00)が起き、最大の M エッジはその重複の組の間だった。
+      当て率は <span class="num">0.24</span> → <span class="num">0.32</span>(最頻値 0.095)。<br>
+      <strong>言えたこと</strong>: 予測は半分外れた。発表の実例は h_dim = 5 を使い、h_dim = 10 は限界の材料にする。
+      落ち込みの原因(重複・書き込み・学習不足)は切り分けていない。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-10-08</div>
+    <div class="tl-title">同定可能性の証明を通読 — 定理は h の世界で閉じ、SAE の過完備性が入っていない。手法の根本変更は卒論後に回す</div>
+    <p class="small">
+      <strong>課題</strong>: 教授から「従来手法は過完備では同定可能性を保証していない。解釈は人間側なので、同定可能性は無くてもよいのでは」と言われていた。
+      証明のヤコビ行列の扱いと、SAE が定理にどう接続しているかを通して確認していなかった。<br>
+      <strong>手順</strong>: 証明(補題 1・2、定理 1、付記、比較表)を通読し、<code>model.py</code> の実装と 9/9 の方針決定を照合。
+      従来手法はコードと論文(本文と付録 A.1〜A.8)で topk・tau・過完備の扱いを確認。助教に新規性の置き場所を相談(数値実験は無し)。<br>
+      <strong>結果</strong>: 証明に論理の誤りは無い。ヤコビ行列は補題 1 の 3 か所(変数変換、差分での消去、微分によるアフィン性)で使われる。
+      修正点は 3 つ(A3 の推定側 λ̂ の正則性は不要、比較表の「Jacobian 不要」の表現、A1 と TopK の食い違いの明記)。
+      <strong>定理は h∈R<sup>m</sup> の世界で閉じ、SAE の n 次元特徴は証明に出てこない</strong>。h は ε の独立性が U の基底でのみ成立するため必須。
+      従来手法は topk = 25・tau = 20。<strong>理論は n ≤ d に限られ、本文の 3072 次元の結果は保証の外。付録の Limitations にもこの区別は無い</strong>(当初「実験も正方」と答えたのは誤りだった)。<br>
+      <strong>言えたこと</strong>: 新規性は定理ではなく「SAE 活性化への応用・実証」に置く(助教の推奨)。同定可能性は「理想条件での保証」に格下げし、
+      実データでは seed 間の M の再現性を経験的な基準にする。<strong>h・GCL の除去、標準 SAE への置換、U を学習させる変更は卒論後に再検討し、卒論は現行手法で書く</strong>。
+    </p>
+  </div>
 </div>
 </section>
 

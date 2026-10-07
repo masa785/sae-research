@@ -64,6 +64,9 @@ metrics.json / 図 / model.pt)と wandb project `overcomplete-temporal-causal-gc
   limitation として開示する(定量は `../docs/papers/非線形モデルにおける同定可能性.md` の注意3、
   `../docs/papers/定式化.md` の 5.3)。`gcl_mislabel_rate` で誤ラベル率を明示的に振れる
   (0 では乱数を消費しないので既存ランは不変。1/K が積分布に相当)。
+- **topk は h_dim より大きくする(標準は 2 h_dim)**(2026-10-06)。topk = h_dim では h = Uᵀ z を作る部分行列に余裕が
+  なく、h_dim = 6 で構造の復元が段差状に落ちる(F1 0.738)。topk 12 で 0.948 に戻る(`run_h6_ablation.sh`)。
+  範囲は h_dim ≤ topk ≤ z_dim。既存の pmd_h*_nl28 系の config は topk = h_dim のまま(過去の結果の再現用)。
 - `train.py` の乱数消費順序(set_seed → A → U → モデル初期化 → ループ)は再現性のため変更しない。
 - **`target_coeffs.innovation`(A2 の革新性の罰則、ε_t と h_{t-1} の相関の二乗)は既定 0 で使わない**(2026-09-29)。
   実データの退化解を塞ぐ目的で入れたが効かず、合成データでは係数 1 でも F1 が 0.948 → 0.874(p=0.013)に落ちた

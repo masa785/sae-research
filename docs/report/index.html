@@ -510,8 +510,8 @@
           <strong>残る候補は <code>topk</code> = h_dim の臨界性</strong>(Uᵀ を k 座標に制限した写像が
           R<sup>m</sup> を張る臨界値で余裕ゼロ)と<strong>エッジ数</strong>。
           次は h_dim=6 で 1 変数ずつ振る ── (1) <code>hidden_dim</code> 64 → 128、
-          (2) <code>topk</code> 6 → 12 → 24。どちらも 10 seeds で約 25 分</td>
-        <td><span class="badge active">次の一手</span></td>
+          (2) <code>topk</code> 6 → 12 → 24。どちらも 10 seeds で約 25 分<br><strong>【2026-10-06 決着】原因は topk = h_dim</strong>。h_dim=6 で topk を 12 にすると F1 <span class="num">0.738 → 0.948</span>(h_dim=5 と同水準、p=0.0005)、MCC <span class="num">0.981</span>。hidden_dim 128 は部分的(0.829)。TopK が残す k 個から h を作る部分行列に余裕がなく、h_dim=6 では選ばれる組の約半分がつぶれ気味になる。<strong>標準は topk = 2 h_dim</strong>(範囲は h_dim ≤ topk ≤ z_dim)</td>
+        <td><span class="badge done">決着(10/06)</span></td>
       </tr>
       <tr>
         <td>Phase C</td>
@@ -710,7 +710,7 @@
 <footer class="foot">
   数値はすべて実測値。一次資料は <code>docs/RESEARCH_LOG.md</code> と <code>results/synthetic/</code>。
   本ページの数値は 2026-08-04 までの内容を反映(2026-09-04 / 09-06 / 09-08 のスケール・容量実験は未反映)。
-  残タスクと発見は 2026-10-06 まで反映済み。
+  残タスクと発見は 2026-10-08 まで反映済み(10-08 は方針の整理のみで数値の更新は無し)。
 </footer>
 
 </main>
