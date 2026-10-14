@@ -62,7 +62,8 @@ def main():
     val_docs = np.zeros(n_docs, dtype=bool)
     val_docs[np.random.default_rng(0).permutation(n_docs)[: int(n_docs * st["val_doc_frac"])]] = True
     train_rows = build_pairs(meta, config, 2, st["keep_whitespace"], config["model"],
-                             drop_punct=st.get("drop_punct", False))
+                             drop_punct=st.get("drop_punct", False),
+                             exclude_sources=st.get("exclude_sources"))
     train_rows = train_rows[~val_docs[meta["doc_id"][train_rows]]]
     norm = per_component_rms(acts, train_rows)
     fetch = make_fetch(acts, all_rows, 1, norm, np.zeros((1, acts.shape[1]), dtype=np.float32),
@@ -74,7 +75,8 @@ def main():
     # ~13x larger than usual (the delimiter "massive activations" of 2026-09-28); mixing them in
     # would show an isolated far-away cluster that is not what the CSVs describe.
     target_rows = build_pairs(meta, config, 2, st["keep_whitespace"], config["model"],
-                              drop_punct=st.get("drop_punct", False))
+                              drop_punct=st.get("drop_punct", False),
+                             exclude_sources=st.get("exclude_sources"))
     is_target = np.zeros(len(meta["pos"]), dtype=bool)
     is_target[target_rows] = True
     held = np.flatnonzero(val_docs[meta["doc_id"][all_rows]] & is_target[all_rows])

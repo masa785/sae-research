@@ -107,6 +107,9 @@ def parse_args():
     p.add_argument("--keep-whitespace", action="store_true")
     p.add_argument("--drop-punct", action="store_true",
                    help="also drop punctuation-only targets (screen_gcl.PUNCT_CHARS)")
+    p.add_argument("--exclude-sources", default="",
+                   help="comma-separated sources whose documents are dropped, e.g. "
+                        "'Github,StackExchange,ArXiv,DM Mathematics' for prose only (2026-10-14)")
     p.add_argument("--lags", default="1,2")
     p.add_argument("--u", default="sentpos_x_linepos")
     p.add_argument("--save-models", action="store_true",
@@ -260,8 +263,9 @@ def main():
     acts, meta, docs, config = load_run(args.run)
     args.x_dim = acts.shape[1]
     min_pos = max(args.min_pos, max(lags))
+    args.exclude_sources = [x.strip() for x in args.exclude_sources.split(",") if x.strip()]
     rows = build_pairs(meta, config, min_pos, args.keep_whitespace, config["model"],
-                       drop_punct=args.drop_punct)
+                       drop_punct=args.drop_punct, exclude_sources=args.exclude_sources)
     print(f"[data] {len(rows)} windows (position >= {min_pos}), device {device}")
 
     split_rng = np.random.default_rng(0)

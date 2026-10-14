@@ -119,15 +119,20 @@ def resolve_device(name):
 PUNCT_CHARS = set(".,;:!?'\"`/\\()[]-–—…、。！？・")
 
 
-def build_pairs(meta, config, min_pos, keep_whitespace, model_name, drop_punct=False):
+def build_pairs(meta, config, min_pos, keep_whitespace, model_name, drop_punct=False,
+                exclude_sources=None):
     """Rows usable as window targets: same document, position >= min_pos.
 
     Whitespace-only targets are dropped unless keep_whitespace; with drop_punct, targets
     made only of punctuation (PUNCT_CHARS) are dropped too. Only the target is filtered --
     the token before it can still be anything, since the window keeps the real sequence.
+    exclude_sources (names from config["sources"]) drops whole documents of those sources.
     """
     pos = meta["pos"]
     usable = pos >= min_pos
+    if exclude_sources:
+        drop = [config["sources"].index(name) for name in exclude_sources]
+        usable &= ~np.isin(meta["source_id"], drop)
     if not keep_whitespace or drop_punct:
         from transformers import AutoTokenizer
         tokenizer = AutoTokenizer.from_pretrained(model_name)

@@ -131,7 +131,8 @@ def main():
         model, ckpt = load_model(model_path, acts, device)
         st, n_lags = ckpt["settings"], ckpt["n_lags"]
         rows = build_pairs(meta, config, max(st["min_pos"], n_lags), st["keep_whitespace"],
-                           config["model"], drop_punct=st.get("drop_punct", False))
+                           config["model"], drop_punct=st.get("drop_punct", False),
+                           exclude_sources=st.get("exclude_sources"))
         cands = build_u_candidates(meta, rows, config["sources"], np.random.default_rng(0),
                                    token_tables(config["model"]))
         labels_all, n_domains = cands[args.u]["labels"], int(cands[args.u]["labels"].max()) + 1

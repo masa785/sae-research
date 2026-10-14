@@ -101,7 +101,7 @@ def mutual_info(a, b):
     nz = joint > 0
     mi = float((joint[nz] * np.log(joint[nz] / (pa @ pb)[nz])).sum())
     hb = float(-(pb[pb > 0] * np.log(pb[pb > 0])).sum())
-    return mi, mi / hb
+    return mi, (mi / hb if hb > 0 else float("nan"))
 
 
 def canonical_corr(a, b):
@@ -126,7 +126,8 @@ def main():
         model, ckpt = load_model(model_path, acts, device)
         st, n_lags = ckpt["settings"], ckpt["n_lags"]
         rows = build_pairs(meta, config, max(st["min_pos"], n_lags), st["keep_whitespace"],
-                           config["model"], drop_punct=st.get("drop_punct", False))
+                           config["model"], drop_punct=st.get("drop_punct", False),
+                           exclude_sources=st.get("exclude_sources"))
         n_docs = len(docs)
         val_docs = np.zeros(n_docs, dtype=bool)
         val_docs[np.random.default_rng(0).permutation(n_docs)[
