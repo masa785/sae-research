@@ -11,6 +11,10 @@ Representation" (arXiv:2509.23323) の公式実装
 `temp-inst-sae/synthetic/complete-3.py` をそのままコピーしたもの
 (取得元: https://github.com/.../temp-inst-sae、ローカル展開版 2025-10-19 時点)。
 
+> **【2026-10-16 訂正】** 下の「`examples/` は別論文の IDOL」は誤り。公式リポジトリ(https://github.com/xiangchensong/temp-inst-sae)は
+> `synthetic/`(合成データ実験、このファイルの元)と `examples/`(実 LLM の実験、`linear_idol_model.py`)の 2 フォルダ構成で、
+> **どちらも Song et al. の手法**。合成データの比較にはこのファイル、実データの比較には `examples/` が対応する。
+
 **本研究が拡張しようとしている手法はこれ**。`examples/linear_idol_model.py` の
 IDOL とは別物なので混同しないこと(IDOL は Song が計算コスト比較のために
 引用した別論文の手法)。主な違い:
