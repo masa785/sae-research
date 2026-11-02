@@ -1,7 +1,9 @@
 """先行研究(Song et al., arXiv:2509.23323)の公式実装を本リポジトリのデータで動かす。
 
-**これが本研究が拡張しようとしている手法**。`baselines.py` の `linear_idol` は
-Song が計算コスト比較のために引用した**別論文の手法**(IDOL)なので混同しないこと。
+**これが本研究が拡張しようとしている手法**。`baselines.py` の `linear_idol`
+(`examples/linear_idol_model.py`)も Song 自身の手法だが、こちらは**実データ(LLM 活性化)用の
+コード**で、本ファイルが使う `reference/complete_3_song.py` は**合成データ用のコード**。
+用途が違うので混同しないこと(2026-10-16 に「別論文の IDOL」という旧記述を訂正済み)。
 
 比較の公平性のために守っていること:
 - モデルと損失は `reference/complete_3_song.py` の `LinearTempInstICA` を **verbatim** で使う。
@@ -14,6 +16,15 @@ Song が計算コスト比較のために引用した**別論文の手法**(IDOL
   (z_t[i] = z_hist[i] + w_inst*z_t[i-1] + eps[i])と本リポジトリの閉形式
   ((I-M)^{-1} を掛ける形)は数学的に同一で、こうすることで本手法と
   **完全に同一のデータ**を両手法に見せられる(非線形観測・ドメイン変調も同じ経路で入る)。
+
+本手法との条件の違い(2026-10-21 に確認。比較結果を書くときは明記すること):
+- M の順序: Song 側は `M_mask="tril"`(添字順で因果順序を固定)、本手法は `off_diag`(順序を探索)。
+  Song 側に有利。
+- B の L1 係数: Song 側は原実装の 1e-8、本手法は 1e-3。`--b-sparsity 1e-3` で揃えて確認できる。
+- 次元: Song 側は `z_dim = h_dim`(正方、U も TopK も無し)、本手法は過完備(`z_dim` > `h_dim`)+ TopK。
+- 報告値は `raw`(置換のみ補正)と `aligned`(置換+スケール補正)の 2 通り。`aligned` は Song 側に
+  有利なので、本手法の `raw` と並べるときは混ぜない。
+- データ・MCC・B_err/M_err・SHD(`cfg.shd_threshold`)の定義は本手法と共通。
 
 使い方:
     ../.venv/bin/python baseline_song.py --config configs/repro_song.yaml --seed 44
