@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900"
+     font-family="Times New Roman, Times, serif">
+
+  <!-- ============================================================
+       Song et al. (2025) の線形フレームワーク
+       architecture.svg（本手法）と同じレイアウト・同じ位置に対応ブロックを配置してある。
+       並べると差分が読める:
+         上段  : 線形 A（共有）  ⇔  非線形 MLP enc/dec ＋ 過完備 z ＋ 射影 U
+         下段左: z 上の SEM      ⇔  h 上の SEM
+         下段右: ラプラス事前のみ ⇔  GCL 識別器（補助変数 u あり）
+       ============================================================ -->
+
+  <!-- ===== layer 1: 観測 x_t ===== -->
+  <g id="layer1_observation">
+    <text x="201" y="172" font-size="24" font-weight="bold" fill="#000" text-anchor="middle">x</text>
+    <text x="216" y="178" font-size="16" fill="#000">t</text>
+    <rect x="180" y="185" width="42" height="30" fill="#d9e5f5" stroke="#000" stroke-width="1.8"/>
+    <rect x="180" y="215" width="42" height="30" fill="#d9e5f5" stroke="#000" stroke-width="1.8"/>
+    <rect x="180" y="245" width="42" height="30" fill="#d9e5f5" stroke="#000" stroke-width="1.8"/>
+    <text x="201" y="300" font-size="22" fill="#000" text-anchor="middle">⋮</text>
+    <rect x="180" y="308" width="42" height="30" fill="#d9e5f5" stroke="#000" stroke-width="1.8"/>
+    <text x="201" y="362" font-size="17" fill="#000" text-anchor="middle">activations</text>
+
+    <path d="M 228 260 L 268 260" stroke="#000" stroke-width="2" fill="none"/>
+    <path d="M 278 260 L 264 253 L 264 267 Z" fill="#000"/>
+  </g>
+
+  <!-- ===== layer 2: 線形 SAE の枠 ===== -->
+  <g id="layer2_sae_frame">
+    <rect x="286" y="100" width="480" height="308" rx="4" fill="none" stroke="#000" stroke-width="2" stroke-dasharray="8 6"/>
+    <text x="526" y="86" font-size="22" fill="#000" text-anchor="middle">Linear Autoencoder</text>
+  </g>
+
+  <!-- ===== layer 3: 線形エンコーダ（A の疑似逆）===== -->
+  <g id="layer3_encoder">
+    <polygon points="304,150 400,205 400,320 304,375" fill="#c5d9f1" stroke="#000" stroke-width="2"/>
+    <text x="352" y="270" font-size="24" font-weight="bold" fill="#000" text-anchor="middle">A<tspan font-size="17" dy="-10" font-weight="normal">+</tspan></text>
+    <text x="352" y="396" font-size="17" fill="#000" text-anchor="middle">pseudo-inverse</text>
+
+    <path d="M 406 260 L 430 260" stroke="#000" stroke-width="2" fill="none"/>
+    <path d="M 440 260 L 426 253 L 426 267 Z" fill="#000"/>
+  </g>
+
+  <!-- ===== layer 4: 潜在変数 z_t（1 段のみ）===== -->
+  <g id="layer4_latent">
+    <text x="469" y="193" font-size="24" font-weight="bold" fill="#000" text-anchor="middle">z</text>
+    <text x="484" y="199" font-size="16" fill="#000">t</text>
+    <rect x="448" y="205" width="42" height="28" fill="#d5e8d4" stroke="#000" stroke-width="1.8"/>
+    <rect x="448" y="233" width="42" height="28" fill="#d5e8d4" stroke="#000" stroke-width="1.8"/>
+    <rect x="448" y="261" width="42" height="28" fill="#d5e8d4" stroke="#000" stroke-width="1.8"/>
+    <rect x="448" y="289" width="42" height="28" fill="#d5e8d4" stroke="#000" stroke-width="1.8"/>
+    <text x="469" y="342" font-size="17" fill="#000" text-anchor="middle">latent</text>
+
+    <path d="M 496 260 L 520 260" stroke="#000" stroke-width="2" fill="none"/>
+    <path d="M 530 260 L 516 253 L 516 267 Z" fill="#000"/>
+  </g>
+
+  <!-- ===== layer 5: 線形デコーダ（同じ A）===== -->
+  <g id="layer5_decoder">
+    <polygon points="538,205 634,150 634,375 538,320" fill="#f5c8c8" stroke="#000" stroke-width="2"/>
+    <text x="586" y="270" font-size="24" font-weight="bold" fill="#000" text-anchor="middle">A</text>
+    <text x="586" y="396" font-size="17" fill="#000" text-anchor="middle">shared weights</text>
+
+    <path d="M 640 260 L 680 260" stroke="#000" stroke-width="2" fill="none"/>
+    <path d="M 690 260 L 676 253 L 676 267 Z" fill="#000"/>
+
+    <text x="719" y="172" font-size="24" font-weight="bold" fill="#000" text-anchor="middle">x<tspan font-size="19" dy="-12" dx="-14" font-weight="normal">^</tspan></text>
+    <text x="734" y="178" font-size="16" fill="#000">t</text>
+    <rect x="698" y="185" width="42" height="30" fill="#d9e5f5" stroke="#000" stroke-width="1.8"/>
+    <rect x="698" y="215" width="42" height="30" fill="#d9e5f5" stroke="#000" stroke-width="1.8"/>
+    <rect x="698" y="245" width="42" height="30" fill="#d9e5f5" stroke="#000" stroke-width="1.8"/>
+    <text x="719" y="300" font-size="22" fill="#000" text-anchor="middle">⋮</text>
+    <rect x="698" y="308" width="42" height="30" fill="#d9e5f5" stroke="#000" stroke-width="1.8"/>
+  </g>
+
+  <!-- ===== layer 6: 手法の特徴（注記）===== -->
+  <g id="layer6_note">
+    <rect x="850" y="120" width="710" height="220" rx="6" fill="#ffffff" stroke="#000" stroke-width="2"/>
+    <text x="1205" y="154" font-size="22" font-weight="bold" fill="#000" text-anchor="middle">Song et al. (2025)</text>
+    <line x1="880" y1="170" x2="1530" y2="170" stroke="#000" stroke-width="1"/>
+    <text x="880" y="202" font-size="19" fill="#000">Linear mixing:  x<tspan font-size="14" dy="5">t</tspan><tspan font-size="19" dy="-5"> = A z</tspan><tspan font-size="14" dy="5">t</tspan></text>
+    <text x="880" y="238" font-size="19" fill="#000">Encoder and decoder share the single matrix A</text>
+    <text x="880" y="274" font-size="19" fill="#000">Identifiability: autocovariance + non-Gaussianity</text>
+    <text x="880" y="310" font-size="19" fill="#000">No auxiliary variable required</text>
+  </g>
+
+  <!-- ===== layer 7: 時系列因果構造（z 上の SEM）===== -->
+  <g id="layer7_causal">
+    <rect x="180" y="450" width="640" height="295" rx="4" fill="none" stroke="#000" stroke-width="2" stroke-dasharray="8 6"/>
+    <text x="500" y="440" font-size="22" fill="#000" text-anchor="middle">Temporal Causal Structure</text>
+
+    <text x="231" y="536" font-size="22" font-weight="bold" fill="#000" text-anchor="middle">z</text>
+    <text x="245" y="542" font-size="15" fill="#000">t−1</text>
+    <rect x="210" y="548" width="40" height="28" fill="#d5e8d4" stroke="#000" stroke-width="1.8"/>
+    <rect x="210" y="576" width="40" height="28" fill="#d5e8d4" stroke="#000" stroke-width="1.8"/>
+    <rect x="210" y="604" width="40" height="28" fill="#d5e8d4" stroke="#000" stroke-width="1.8"/>
+    <rect x="210" y="632" width="40" height="28" fill="#d5e8d4" stroke="#000" stroke-width="1.8"/>
+
+    <text x="321" y="536" font-size="22" font-weight="bold" fill="#000" text-anchor="middle">z</text>
+    <text x="335" y="542" font-size="15" fill="#000">t</text>
+    <rect x="300" y="548" width="40" height="28" fill="#d5e8d4" stroke="#000" stroke-width="1.8"/>
+    <rect x="300" y="576" width="40" height="28" fill="#d5e8d4" stroke="#000" stroke-width="1.8"/>
+    <rect x="300" y="604" width="40" height="28" fill="#d5e8d4" stroke="#000" stroke-width="1.8"/>
+    <rect x="300" y="632" width="40" height="28" fill="#d5e8d4" stroke="#000" stroke-width="1.8"/>
+
+    <path d="M 346 604 L 372 604" stroke="#000" stroke-width="2" fill="none"/>
+    <path d="M 382 604 L 368 597 L 368 611 Z" fill="#000"/>
+
+    <rect x="392" y="556" width="232" height="96" rx="4" fill="#ffffff" stroke="#000" stroke-width="2"/>
+    <text x="508" y="590" font-size="20" fill="#000" text-anchor="middle">( I − M ) z<tspan font-size="14" dy="6">t</tspan></text>
+    <text x="508" y="628" font-size="20" fill="#000" text-anchor="middle">− B z<tspan font-size="14" dy="6">t−1</tspan></text>
+
+    <path d="M 630 604 L 656 604" stroke="#000" stroke-width="2" fill="none"/>
+    <path d="M 666 604 L 652 597 L 652 611 Z" fill="#000"/>
+
+    <text x="700" y="536" font-size="22" font-style="italic" fill="#000" text-anchor="middle">ε</text>
+    <text x="712" y="542" font-size="15" fill="#000">t</text>
+    <rect x="679" y="548" width="40" height="28" fill="#ffffff" stroke="#000" stroke-width="1.8"/>
+    <rect x="679" y="576" width="40" height="28" fill="#ffffff" stroke="#000" stroke-width="1.8"/>
+    <rect x="679" y="604" width="40" height="28" fill="#ffffff" stroke="#000" stroke-width="1.8"/>
+    <rect x="679" y="632" width="40" height="28" fill="#ffffff" stroke="#000" stroke-width="1.8"/>
+    <text x="699" y="686" font-size="17" fill="#000" text-anchor="middle">exogenous noise</text>
+
+    <!-- z_t を上段から引き込む -->
+    <path d="M 490 322 L 490 502 L 384 502 L 384 562 L 356 562" stroke="#000" stroke-width="1.8" fill="none" stroke-dasharray="6 4"/>
+    <path d="M 346 562 L 360 555 L 360 569 Z" fill="#000"/>
+  </g>
+
+  <!-- ===== layer 8: 独立ノイズ推定（ラプラス事前のみ）===== -->
+  <g id="layer8_noise_estimation">
+    <rect x="850" y="450" width="700" height="295" rx="4" fill="none" stroke="#000" stroke-width="2" stroke-dasharray="8 6"/>
+    <text x="1200" y="440" font-size="22" fill="#000" text-anchor="middle">Independent Noise Estimation</text>
+
+    <path d="M 725 604 L 880 604" stroke="#000" stroke-width="2" fill="none"/>
+    <path d="M 890 604 L 876 597 L 876 611 Z" fill="#000"/>
+
+    <rect x="900" y="520" width="330" height="140" rx="3" fill="#f7f7c8" stroke="#000" stroke-width="2"/>
+    <text x="1065" y="556" font-size="20" font-weight="bold" fill="#000" text-anchor="middle">Laplace prior</text>
+    <text x="1065" y="598" font-size="22" fill="#000" text-anchor="middle">E [ | ε<tspan font-size="15" dy="5">t</tspan><tspan font-size="22" dy="-5"> | ]</tspan></text>
+    <text x="1065" y="636" font-size="16" fill="#000" text-anchor="middle">→ non-Gaussian, independent</text>
+
+    <path d="M 1236 590 L 1266 590" stroke="#000" stroke-width="2" fill="none"/>
+    <path d="M 1276 590 L 1262 583 L 1262 597 Z" fill="#000"/>
+
+    <rect x="1286" y="540" width="234" height="100" rx="3" fill="#ffffff" stroke="#000" stroke-width="2"/>
+    <text x="1403" y="576" font-size="19" fill="#000" text-anchor="middle">identifiability from</text>
+    <text x="1403" y="606" font-size="19" fill="#000" text-anchor="middle">autocovariance</text>
+    <text x="1403" y="630" font-size="16" fill="#000" text-anchor="middle">R<tspan font-size="12" dy="4">x</tspan><tspan font-size="16" dy="-4">(k), k = 0,…,L</tspan></text>
+
+    <text x="1200" y="706" font-size="17" fill="#000" text-anchor="middle">no discriminator, no auxiliary variable</text>
+  </g>
+
+  <!-- ===== layer 9: 損失関数 ===== -->
+  <g id="layer9_loss">
+    <text x="392" y="806" font-size="26" font-style="italic" fill="#000">L =</text>
+    <text x="454" y="806" font-size="26" fill="#000">‖ x<tspan font-size="18" dy="5">t</tspan><tspan dy="-5"> − x</tspan><tspan font-size="19" dy="-12" dx="-14">^</tspan><tspan font-size="18" dy="17">t</tspan><tspan font-size="26" dy="-5"> ‖²</tspan></text>
+    <text x="668" y="806" font-size="26" fill="#000">+ ‖ ε<tspan font-size="18" dy="5">t</tspan><tspan font-size="26" dy="-5"> ‖₁</tspan></text>
+    <text x="840" y="806" font-size="26" fill="#000">+ <tspan font-style="italic">η</tspan>( ‖M‖₁ + ‖B‖₁ )</text>
+
+    <path d="M 454 822 L 454 834 L 642 834 L 642 822" stroke="#000" stroke-width="1.5" fill="none"/>
+    <text x="548" y="860" font-size="19" fill="#000" text-anchor="middle">Reconstruction</text>
+
+    <path d="M 680 822 L 680 834 L 814 834 L 814 822" stroke="#000" stroke-width="1.5" fill="none"/>
+    <text x="747" y="860" font-size="19" fill="#000" text-anchor="middle">Independent noise</text>
+
+    <path d="M 854 822 L 854 834 L 1134 834 L 1134 822" stroke="#000" stroke-width="1.5" fill="none"/>
+    <text x="994" y="860" font-size="19" fill="#000" text-anchor="middle">Sparsity</text>
+  </g>
+
+</svg>

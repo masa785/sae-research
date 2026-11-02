@@ -1,0 +1,213 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900"
+     font-family="Yu Gothic, YuGothic, Hiragino Sans, Meiryo, sans-serif">
+
+  <!-- ============================================================
+       SAE（Sparse Autoencoder）アーキテクチャ
+       PowerPoint 用: レイヤーごとに <g id="layerN_*"> で分けてある。
+       取り込み後「グループ解除」を 2 回かけると各レイヤーが 1 グループになる。
+       推奨の出現順は layer1 → layer8（docs/figures/README.md 参照）。
+       ============================================================ -->
+
+  <!-- ===== layer 0: 下地 ===== -->
+  <g id="layer0_base">
+    <line x1="840" y1="60" x2="840" y2="840" stroke="#d5dae0" stroke-width="1" stroke-dasharray="5 6"/>
+  </g>
+
+  <!-- ===== layer 1: LLM から活性化を取り出す ===== -->
+  <g id="layer1_llm">
+    <rect x="60" y="230" width="170" height="60" rx="8" fill="#eceff3" stroke="#9aa4b0" stroke-width="1.5"/>
+    <text x="145" y="266" text-anchor="middle" font-size="15" fill="#5b6672">Transformer 層 ℓ+1</text>
+
+    <rect x="60" y="300" width="170" height="60" rx="8" fill="#dfe4ea" stroke="#5b6672" stroke-width="2.5"/>
+    <text x="145" y="336" text-anchor="middle" font-size="15" fill="#22303c" font-weight="bold">Transformer 層 ℓ</text>
+
+    <rect x="60" y="370" width="170" height="60" rx="8" fill="#eceff3" stroke="#9aa4b0" stroke-width="1.5"/>
+    <text x="145" y="406" text-anchor="middle" font-size="15" fill="#5b6672">Transformer 層 ℓ−1</text>
+
+    <text x="145" y="200" text-anchor="middle" font-size="17" fill="#22303c" font-weight="bold">LLM（凍結）</text>
+    <text x="145" y="466" text-anchor="middle" font-size="13" fill="#8a939d">重みは更新しない</text>
+
+    <!-- 活性化を取り出す矢印 -->
+    <path d="M 234 330 L 292 330" stroke="#5b6672" stroke-width="2.5" fill="none"/>
+    <path d="M 301 330 L 289 324 L 289 336 Z" fill="#5b6672"/>
+    <text x="266" y="318" text-anchor="middle" font-size="12" fill="#5b6672">取り出す</text>
+  </g>
+
+  <!-- ===== layer 2: 入力 x（密・低次元）===== -->
+  <g id="layer2_input">
+    <rect x="313" y="240" width="46" height="14" rx="2" fill="#d6e6f2" stroke="#2f6f9f"/>
+    <rect x="313" y="257" width="46" height="14" rx="2" fill="#b6d4e8" stroke="#2f6f9f"/>
+    <rect x="313" y="274" width="46" height="14" rx="2" fill="#d6e6f2" stroke="#2f6f9f"/>
+    <rect x="313" y="291" width="46" height="14" rx="2" fill="#9cc5e0" stroke="#2f6f9f"/>
+    <rect x="313" y="308" width="46" height="14" rx="2" fill="#d6e6f2" stroke="#2f6f9f"/>
+    <rect x="313" y="325" width="46" height="14" rx="2" fill="#b6d4e8" stroke="#2f6f9f"/>
+    <rect x="313" y="342" width="46" height="14" rx="2" fill="#9cc5e0" stroke="#2f6f9f"/>
+    <rect x="313" y="359" width="46" height="14" rx="2" fill="#d6e6f2" stroke="#2f6f9f"/>
+    <rect x="313" y="376" width="46" height="14" rx="2" fill="#b6d4e8" stroke="#2f6f9f"/>
+    <rect x="313" y="393" width="46" height="14" rx="2" fill="#d6e6f2" stroke="#2f6f9f"/>
+    <rect x="313" y="410" width="46" height="14" rx="2" fill="#9cc5e0" stroke="#2f6f9f"/>
+    <rect x="313" y="427" width="46" height="14" rx="2" fill="#b6d4e8" stroke="#2f6f9f"/>
+
+    <text x="336" y="222" text-anchor="middle" font-size="17" fill="#1d4d6e" font-weight="bold">x</text>
+    <text x="336" y="466" text-anchor="middle" font-size="13" fill="#5b6672">d = 768</text>
+    <text x="336" y="486" text-anchor="middle" font-size="13" fill="#8a939d">密（多義的）</text>
+  </g>
+
+  <!-- ===== layer 3: エンコーダ ===== -->
+  <g id="layer3_encoder">
+    <path d="M 372 340 L 470 340" stroke="#e07a3f" stroke-width="3.5" fill="none"/>
+    <path d="M 480 340 L 466 333 L 466 347 Z" fill="#e07a3f"/>
+    <text x="424" y="322" text-anchor="middle" font-size="16" fill="#c96a30" font-weight="bold">Encoder</text>
+    <text x="424" y="368" text-anchor="middle" font-size="13" fill="#5b6672">W_enc</text>
+    <text x="424" y="388" text-anchor="middle" font-size="13" fill="#5b6672">＋ ReLU</text>
+  </g>
+
+  <!-- ===== layer 4: 疎な特徴 f（高次元・ほとんど 0）===== -->
+  <g id="layer4_features">
+    <rect x="512" y="120" width="52" height="640" rx="4" fill="#fafbfc" stroke="#b9c1ca" stroke-width="1.5"/>
+    <!-- 発火している特徴だけ色を付ける -->
+    <rect x="512" y="186" width="52" height="12" fill="#e8a33d" stroke="#c9862c"/>
+    <rect x="512" y="312" width="52" height="12" fill="#e8a33d" stroke="#c9862c"/>
+    <rect x="512" y="430" width="52" height="12" fill="#e8a33d" stroke="#c9862c"/>
+    <rect x="512" y="566" width="52" height="12" fill="#e8a33d" stroke="#c9862c"/>
+    <rect x="512" y="688" width="52" height="12" fill="#e8a33d" stroke="#c9862c"/>
+
+    <text x="538" y="102" text-anchor="middle" font-size="17" fill="#c96a30" font-weight="bold">f</text>
+    <text x="538" y="786" text-anchor="middle" font-size="13" fill="#5b6672">n = 12288（= d × 16）</text>
+    <text x="538" y="806" text-anchor="middle" font-size="13" fill="#c96a30" font-weight="bold">疎：数十個だけ発火</text>
+
+    <!-- 「n ≫ d」の注記 -->
+    <path d="M 572 150 L 612 150" stroke="#c9862c" stroke-width="1.5" fill="none" stroke-dasharray="4 3"/>
+    <text x="620" y="144" font-size="14" fill="#c96a30" font-weight="bold">n ≫ d</text>
+    <text x="620" y="164" font-size="12" fill="#8a939d">過完備</text>
+  </g>
+
+  <!-- ===== layer 5: デコーダ ===== -->
+  <g id="layer5_decoder">
+    <path d="M 578 340 L 676 340" stroke="#e07a3f" stroke-width="3.5" fill="none"/>
+    <path d="M 686 340 L 672 333 L 672 347 Z" fill="#e07a3f"/>
+    <text x="632" y="322" text-anchor="middle" font-size="16" fill="#c96a30" font-weight="bold">Decoder</text>
+    <text x="632" y="368" text-anchor="middle" font-size="13" fill="#5b6672">W_dec</text>
+    <text x="632" y="388" text-anchor="middle" font-size="13" fill="#8a939d">（列は単位ベクトル）</text>
+  </g>
+
+  <!-- ===== layer 6: 再構成 x̂ ===== -->
+  <g id="layer6_recon">
+    <g opacity="0.85">
+      <rect x="713" y="240" width="46" height="14" rx="2" fill="#fdf0e4" stroke="#e0a878"/>
+      <rect x="713" y="257" width="46" height="14" rx="2" fill="#f8dfc6" stroke="#e0a878"/>
+      <rect x="713" y="274" width="46" height="14" rx="2" fill="#fdf0e4" stroke="#e0a878"/>
+      <rect x="713" y="291" width="46" height="14" rx="2" fill="#f3d2ae" stroke="#e0a878"/>
+      <rect x="713" y="308" width="46" height="14" rx="2" fill="#fdf0e4" stroke="#e0a878"/>
+      <rect x="713" y="325" width="46" height="14" rx="2" fill="#f8dfc6" stroke="#e0a878"/>
+      <rect x="713" y="342" width="46" height="14" rx="2" fill="#f3d2ae" stroke="#e0a878"/>
+      <rect x="713" y="359" width="46" height="14" rx="2" fill="#fdf0e4" stroke="#e0a878"/>
+      <rect x="713" y="376" width="46" height="14" rx="2" fill="#f8dfc6" stroke="#e0a878"/>
+      <rect x="713" y="393" width="46" height="14" rx="2" fill="#fdf0e4" stroke="#e0a878"/>
+      <rect x="713" y="410" width="46" height="14" rx="2" fill="#f3d2ae" stroke="#e0a878"/>
+      <rect x="713" y="427" width="46" height="14" rx="2" fill="#f8dfc6" stroke="#e0a878"/>
+    </g>
+    <text x="736" y="222" text-anchor="middle" font-size="17" fill="#c96a30" font-weight="bold">x<tspan font-size="13" dy="-8" dx="-10">^</tspan></text>
+    <text x="736" y="466" text-anchor="middle" font-size="13" fill="#5b6672">d = 768</text>
+    <text x="736" y="486" text-anchor="middle" font-size="13" fill="#8a939d">再構成</text>
+  </g>
+
+  <!-- ===== layer 7: 損失 ===== -->
+  <g id="layer7_loss">
+    <!-- x と x̂ を結ぶ比較の線 -->
+    <path d="M 336 500 L 336 546 L 736 546 L 736 500" stroke="#c0504d" stroke-width="2" fill="none" stroke-dasharray="6 4"/>
+
+    <rect x="300" y="838" width="480" height="52" rx="8" fill="#fbf0f0" stroke="#c0504d" stroke-width="1.5"/>
+    <text x="540" y="860" text-anchor="middle" font-size="15" fill="#a8433f" font-weight="bold">損失 = 再構成 ＋ スパース性</text>
+    <text x="540" y="880" text-anchor="middle" font-size="14" fill="#22303c">‖ x − x<tspan font-size="11" dy="-6" dx="-8">^</tspan><tspan dy="6" dx="2"> ‖² ＋ λ ‖ f ‖₁</tspan></text>
+
+    <g>
+      <rect x="230" y="560" width="212" height="46" rx="8" fill="#fbf0f0" stroke="#c0504d" stroke-width="1.5"/>
+      <text x="336" y="589" text-anchor="middle" font-size="14" fill="#a8433f" font-weight="bold">再構成損失</text>
+    </g>
+    <path d="M 538 812 L 538 830" stroke="#c0504d" stroke-width="2" fill="none"/>
+    <text x="648" y="700" font-size="13" fill="#a8433f" font-weight="bold">L1 罰則 / TopK</text>
+    <text x="648" y="720" font-size="12" fill="#8a939d">で疎にする</text>
+    <path d="M 596 694 L 640 694" stroke="#c0504d" stroke-width="1.5" fill="none" stroke-dasharray="4 3"/>
+  </g>
+
+  <!-- ===== layer 8: 辞書としての解釈 ===== -->
+  <g id="layer8_dictionary">
+    <text x="880" y="120" font-size="19" fill="#5c3f80" font-weight="bold">本質：少数の「特徴の方向」の重み付き和</text>
+
+    <!-- x̂ = f3 d3 + f7 d7 + f92 d92 + … -->
+    <g>
+      <g>
+        <rect x="884" y="180" width="26" height="9" fill="#f8dfc6" stroke="#e0a878"/>
+        <rect x="884" y="191" width="26" height="9" fill="#f3d2ae" stroke="#e0a878"/>
+        <rect x="884" y="202" width="26" height="9" fill="#fdf0e4" stroke="#e0a878"/>
+        <rect x="884" y="213" width="26" height="9" fill="#f8dfc6" stroke="#e0a878"/>
+        <rect x="884" y="224" width="26" height="9" fill="#f3d2ae" stroke="#e0a878"/>
+        <text x="897" y="256" text-anchor="middle" font-size="14" fill="#c96a30" font-weight="bold">x<tspan font-size="11" dy="-7" dx="-8">^</tspan></text>
+      </g>
+
+      <text x="930" y="212" font-size="20" fill="#22303c">=</text>
+
+      <text x="958" y="212" font-size="15" fill="#c96a30" font-weight="bold">f₃</text>
+      <g>
+        <rect x="984" y="180" width="26" height="9" fill="#e8ddf5" stroke="#7d5ba6"/>
+        <rect x="984" y="191" width="26" height="9" fill="#d3bfe8" stroke="#7d5ba6"/>
+        <rect x="984" y="202" width="26" height="9" fill="#e8ddf5" stroke="#7d5ba6"/>
+        <rect x="984" y="213" width="26" height="9" fill="#bfa3dd" stroke="#7d5ba6"/>
+        <rect x="984" y="224" width="26" height="9" fill="#e8ddf5" stroke="#7d5ba6"/>
+        <text x="997" y="256" text-anchor="middle" font-size="14" fill="#5c3f80" font-weight="bold">d₃</text>
+      </g>
+
+      <text x="1026" y="212" font-size="20" fill="#22303c">+</text>
+
+      <text x="1054" y="212" font-size="15" fill="#c96a30" font-weight="bold">f₇</text>
+      <g>
+        <rect x="1080" y="180" width="26" height="9" fill="#bfa3dd" stroke="#7d5ba6"/>
+        <rect x="1080" y="191" width="26" height="9" fill="#e8ddf5" stroke="#7d5ba6"/>
+        <rect x="1080" y="202" width="26" height="9" fill="#d3bfe8" stroke="#7d5ba6"/>
+        <rect x="1080" y="213" width="26" height="9" fill="#e8ddf5" stroke="#7d5ba6"/>
+        <rect x="1080" y="224" width="26" height="9" fill="#d3bfe8" stroke="#7d5ba6"/>
+        <text x="1093" y="256" text-anchor="middle" font-size="14" fill="#5c3f80" font-weight="bold">d₇</text>
+      </g>
+
+      <text x="1122" y="212" font-size="20" fill="#22303c">+</text>
+
+      <text x="1150" y="212" font-size="15" fill="#c96a30" font-weight="bold">f₉₂</text>
+      <g>
+        <rect x="1186" y="180" width="26" height="9" fill="#e8ddf5" stroke="#7d5ba6"/>
+        <rect x="1186" y="191" width="26" height="9" fill="#d3bfe8" stroke="#7d5ba6"/>
+        <rect x="1186" y="202" width="26" height="9" fill="#bfa3dd" stroke="#7d5ba6"/>
+        <rect x="1186" y="213" width="26" height="9" fill="#e8ddf5" stroke="#7d5ba6"/>
+        <rect x="1186" y="224" width="26" height="9" fill="#e8ddf5" stroke="#7d5ba6"/>
+        <text x="1199" y="256" text-anchor="middle" font-size="14" fill="#5c3f80" font-weight="bold">d₉₂</text>
+      </g>
+
+      <text x="1228" y="212" font-size="20" fill="#22303c">+ …</text>
+    </g>
+
+    <g>
+      <rect x="880" y="292" width="640" height="94" rx="10" fill="#f7f4fb" stroke="#7d5ba6" stroke-width="2"/>
+      <text x="1200" y="322" text-anchor="middle" font-size="15" fill="#5c3f80" font-weight="bold">dᵢ = W_dec の第 i 列 = 「特徴の方向」</text>
+      <text x="1200" y="348" text-anchor="middle" font-size="14" fill="#22303c">これが 1 つの概念に対応することを期待する</text>
+      <text x="1200" y="372" text-anchor="middle" font-size="13" fill="#8a939d">fᵢ はその特徴がどれだけ発火したか（非負）</text>
+    </g>
+
+    <g>
+      <rect x="880" y="426" width="640" height="120" rx="10" fill="#fff8f1" stroke="#e07a3f" stroke-width="2"/>
+      <text x="1200" y="456" text-anchor="middle" font-size="15" fill="#c96a30" font-weight="bold">なぜスパース性が要るのか</text>
+      <text x="1200" y="484" text-anchor="middle" font-size="14" fill="#22303c">n ≫ d なので、制約がなければ恒等写像を簡単に作れてしまう</text>
+      <text x="1200" y="510" text-anchor="middle" font-size="14" fill="#22303c">「少数しか使えない」という縛りが、意味のある分解を生む</text>
+      <text x="1200" y="534" text-anchor="middle" font-size="13" fill="#8a939d">再構成とスパース性はトレードオフ（λ や k で調整）</text>
+    </g>
+
+    <g>
+      <rect x="880" y="586" width="640" height="146" rx="10" fill="#f6f2f2" stroke="#c0504d" stroke-width="2"/>
+      <text x="1200" y="616" text-anchor="middle" font-size="15" fill="#a8433f" font-weight="bold">SAE の限界（本研究の出発点）</text>
+      <text x="906" y="648" font-size="14" fill="#22303c">1. 特徴どうしの<tspan font-weight="bold">関係を持たない</tspan>（各特徴は孤立）</text>
+      <text x="906" y="676" font-size="14" fill="#22303c">2. <tspan font-weight="bold">時間依存を持たない</tspan>（トークン間の影響を表せない）</text>
+      <text x="906" y="704" font-size="14" fill="#22303c">3. <tspan font-weight="bold">理論保証がない</tspan> — seed が違えば別の辞書が出る</text>
+      <text x="1200" y="724" text-anchor="middle" font-size="12" fill="#8a939d">（同定可能性がない）</text>
+    </g>
+  </g>
+
+</svg>
