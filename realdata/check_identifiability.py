@@ -35,7 +35,7 @@ from analyze_cooccur import load_model
 from extract_activations import load_run
 from screen_gcl import build_pairs, latents_and_eps, per_component_rms, resolve_device
 from screen_lag import make_fetch
-from screening import build_u_candidates, domain_scales, normalize_scales, save_json, sv_condition, token_tables
+from screening import load_syntax, build_u_candidates, domain_scales, normalize_scales, save_json, sv_condition, token_tables
 
 NON_PROSE = {"Github", "StackExchange", "ArXiv", "DM Mathematics"}
 
@@ -134,7 +134,8 @@ def main():
                            config["model"], drop_punct=st.get("drop_punct", False),
                            exclude_sources=st.get("exclude_sources"))
         cands = build_u_candidates(meta, rows, config["sources"], np.random.default_rng(0),
-                                   token_tables(config["model"]))
+                                   token_tables(config["model"]),
+                                grammar=load_syntax(args.run))
         labels_all, n_domains = cands[args.u]["labels"], int(cands[args.u]["labels"].max()) + 1
         n_docs = len(docs)
         val_docs = np.zeros(n_docs, dtype=bool)

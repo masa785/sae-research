@@ -53,7 +53,7 @@ from compare_m import compare as compare_runs, seed_agreement  # noqa: E402
 from extract_activations import load_run  # noqa: E402
 from screen_gcl import COEFFS, build_pairs, evaluate, notears_penalty  # noqa: E402
 from screen_gcl import latents_and_eps, per_component_rms, resolve_device  # noqa: E402
-from screening import acf_split, build_u_candidates, save_json  # noqa: E402
+from screening import load_syntax, acf_split, build_u_candidates, save_json  # noqa: E402
 from screening import series_autocorrelation, time_shuffled_control  # noqa: E402
 from screening import center_within, token_tables, u_probe  # noqa: E402
 
@@ -282,7 +282,8 @@ def main():
     # u: sentpos_x_linepos, adopted 2026-09-29. src_x_pos (adopted 2026-09-28) was
     # withdrawn -- the encoder writes it into h (probe 0.733 vs majority 0.325).
     candidates = build_u_candidates(meta, rows, config["sources"],
-                                    np.random.default_rng(0), token_tables(config["model"]))
+                                    np.random.default_rng(0), token_tables(config["model"]),
+                                grammar=load_syntax(args.run))
     doc_of_row = meta["doc_id"][rows].astype(np.int64)
     base_u, _, variant = args.u.partition("~")
     labels = candidates[base_u]["labels"]

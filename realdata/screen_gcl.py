@@ -36,7 +36,7 @@ from gcl_sae.model import OvercompleteTemporalCausalGCLSAE  # noqa: E402
 
 from compare_m import seed_agreement  # noqa: E402
 from extract_activations import load_run  # noqa: E402
-from screening import build_u_candidates, save_json  # noqa: E402
+from screening import load_syntax, build_u_candidates, save_json  # noqa: E402
 from screening import series_autocorrelation, time_shuffled_control  # noqa: E402
 from screening import acf_split, label_persistence, token_tables, u_probe  # noqa: E402
 
@@ -343,7 +343,8 @@ def main():
     print(f"[scale] dividing activations by {norm_factor:.3f} (per-component RMS on training rows)")
 
     candidates = build_u_candidates(meta, rows, config["sources"], rng,
-                                    token_tables(config["model"]))
+                                    token_tables(config["model"]),
+                                grammar=load_syntax(args.run))
     wanted = [c.strip() for c in args.candidates.split(",")]
     seeds = [int(s) for s in args.seeds.split(",")]
 

@@ -125,7 +125,14 @@ def distance_since(flag, doc_id):
     return out
 
 
-def build_u_candidates(meta, rows, sources, rng, tables=None):
+def load_syntax(run):
+    """syntax_labels.npz of a run (syntax_labels.py), or None if it has not been computed."""
+    from pathlib import Path
+    path = Path(run) / "syntax_labels.npz"
+    return dict(np.load(path)) if path.exists() else None
+
+
+def build_u_candidates(meta, rows, sources, rng, tables=None, grammar=None):
     """Auxiliary-variable candidates evaluated on `rows`.
 
     Kept for the record, both rejected on 2026-09-28/29:
@@ -216,6 +223,19 @@ def build_u_candidates(meta, rows, sources, rng, tables=None):
         candidates["linepos"] = {"labels": linepos,
                                  "names": [line_names[i] for i in line_bins]}
         candidates["sentpos_x_linepos"] = {"labels": product, "names": None}
+        # Grammatical labels from the past only (syntax_labels.py, 2026-10-28): the previous
+        # token's part of speech, whether a subordinate clause has been opened earlier in the
+        # sentence, and the tense / voice of the last verb before t.
+        if grammar is not None:
+            prev_pos = grammar["prev_pos"][rows].astype(np.int64)
+            clause = grammar["clause_open"][rows].astype(np.int64)
+            tense = grammar["tense_last"][rows].astype(np.int64)
+            _, sent_line_pos = np.unique(product * (prev_pos.max() + 1) + prev_pos, return_inverse=True)
+            _, base_clause_tense = np.unique(
+                (sent_line_prev * 2 + clause) * (tense.max() + 1) + tense, return_inverse=True)
+            candidates["prev_pos"] = {"labels": prev_pos, "names": None}
+            candidates["sent_x_line_x_prevpos"] = {"labels": sent_line_pos, "names": None}
+            candidates["base_x_clause_x_tense"] = {"labels": base_clause_tense, "names": None}
     return candidates
 
 

@@ -37,7 +37,7 @@ from analyze_cooccur import describe_by_type, load_model
 from extract_activations import load_run
 from screen_gcl import build_pairs, latents_and_eps, per_component_rms, resolve_device
 from screen_lag import make_fetch
-from screening import build_u_candidates, save_json, token_tables
+from screening import load_syntax, build_u_candidates, save_json, token_tables
 
 GENRE = {"Github": "code", "StackExchange": "markup", "ArXiv": "markup", "DM Mathematics": "markup"}
 
@@ -199,7 +199,8 @@ def main():
         h_r2_genre = between_r2(z, genre).tolist()
         h_r2_source = between_r2(z, source).tolist()
         cands = build_u_candidates(meta, rows, config["sources"], np.random.default_rng(0),
-                                   token_tables(config["model"]))
+                                   token_tables(config["model"]),
+                                grammar=load_syntax(args.run))
         u = cands[args.u]["labels"][val_idx]
         mi, mi_norm = mutual_info(u, genre)
 
