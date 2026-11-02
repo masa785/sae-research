@@ -140,10 +140,8 @@ def main():
                 xytext=(6, 9), fontsize=9.5, color=INK, weight="bold")
     ax.annotate("Song", (xs[-2], series["song"][-2]["mcc"]), textcoords="offset points",
                 xytext=(6, -16), fontsize=9.5, color=INK, weight="bold")
-    ax.set_xlabel("Nonlinearity of the mixing:  1 - R²  (%)\n"
-                  "variance not explainable by ANY linear map",
-                  fontsize=9.5, color=INK_SECONDARY)
-    ax.set_ylabel("MCC  (mean ± s.d., 10 seeds)", fontsize=9.5, color=INK_SECONDARY)
+    ax.set_xlabel("1 - R²  (%)", fontsize=9.5, color=INK_SECONDARY)
+    ax.set_ylabel("MCC", fontsize=9.5, color=INK_SECONDARY)
     ax.set_title("(a) Latent recovery vs. mixing nonlinearity",
                  fontsize=11, color=INK, pad=8, loc="left")
     ax.set_ylim(0.55, 1.02)
