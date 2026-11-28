@@ -1,0 +1,42 @@
+# 高次元の線形条件で先行手法に負ける理由の切り分け: 過完備度を 4 → 2 に下げる。
+#
+# 2026-08-02 の h_dim=8 の実験で、**線形条件(1-R^2 = 0)だけ Song が本手法を上回った**
+# (0.9896 / 10-of-10 対 0.9258 / 6-of-10)。h_dim=3 では互角だったので次元とともに現れた現象。
+# 仮説: **過完備 SAE の表現能力が線形混合では過剰で、かえって解が定まりにくい**。
+# pmd_h8_nl00.yaml との差分は z_dim の 1 点のみ(32 -> 16、topk は h_dim=8 のまま)。
+#
+# MCC が Song の水準(0.99)に近づくなら仮説が支持され、limitation は
+# 「本手法固有の弱点」ではなく「過完備度の設定の問題」に格下げできる。
+
+x_dim: 8
+h_dim: 8
+z_dim: 16
+topk: 8
+
+mixing_mode: mlp
+mlp_slope: 1.0
+nonlinear_scale: 0.0   # mlp モードでは未使用(明示のため 0)
+
+length: 5
+domain_param_mode: scaleonly
+true_matrix_variant: a8_fixed
+domain_mu_range: 0.0
+domain_scale_low: 0.6
+domain_scale_high: 1.4
+h0_scale: 1.0
+num_domains: 12
+
+gcl_score_form: k1
+
+warmup_start:
+  gcl: 0
+warmup_end:
+  gcl: 0
+
+target_coeffs:
+  anchor_M: 0.0
+  anchor_B: 0.0
+  M_sparsity: 1.0e-3
+  B_sparsity: 1.0e-3
+
+fix_version: pmd_h8_nl00_z2

@@ -1,0 +1,34 @@
+# Ablation(Phase B): NOTEARS 非巡回性ペナルティを外した設定。
+# paper_min_delta との差分は target_coeffs.notears: 0.0 の 1 点のみ
+# (warmup 設定は残るが係数 0 なので無効)。
+#
+# M は off_diag の自由行列で学習するため、非巡回性の強制が無いと巡回解
+# (h_i → h_j → h_i)に落ちうる。理論の SEM は DAG を前提とするので、
+# 外したときにどの程度劣化するかが NOTEARS 項の寄与になる。
+# 注: 係数 0 期間による潰れ問題は notears には起きない(独自パラメータを持たない。
+# 2026-07-22 に確認済み)ため、この ablation は純粋にペナルティ有無の比較になる。
+
+length: 5
+domain_param_mode: scaleonly
+true_matrix_variant: a8_fixed
+domain_mu_range: 0.0
+domain_scale_low: 0.6
+domain_scale_high: 1.4
+h0_scale: 1.0
+num_domains: 8
+
+gcl_score_form: k1
+
+warmup_start:
+  gcl: 0
+warmup_end:
+  gcl: 0
+
+target_coeffs:
+  anchor_M: 0.0
+  anchor_B: 0.0
+  M_sparsity: 1.0e-3
+  B_sparsity: 1.0e-3
+  notears: 0.0
+
+fix_version: paper_min_delta_v2_nonotears

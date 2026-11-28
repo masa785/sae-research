@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900"
+     font-family="Yu Gothic, YuGothic, Hiragino Sans, Meiryo, sans-serif">
+
+  <!-- ============================================================
+       重ね合わせ（superposition）と SAE による分離
+       (a) 概念はニューロンの軸ではなく「方向」に割り当てられる
+       (b) だから 1 ニューロンが複数の概念に反応する（多義性）
+       (c) SAE は広い疎な空間へ展開して 1 特徴 1 概念に分離する
+       PowerPoint 用にレイヤーごとの <g id="layerN_*"> で分けてある。
+       ============================================================ -->
+
+  <!-- ===== layer 1: (a) 概念は「方向」に割り当てられる ===== -->
+  <g id="layer1_directions">
+    <text x="120" y="112" font-size="23" font-weight="bold" fill="#22303c">(a) 概念は「方向」に割り当てられる</text>
+    <text x="120" y="146" font-size="16" fill="#5b6672">ニューロンは 768 個、概念は数万個</text>
+    <text x="120" y="170" font-size="16" fill="#5b6672">→ 軸に 1 対 1 で割り当てられない</text>
+
+    <!-- 座標軸 -->
+    <line x1="150" y1="470" x2="530" y2="470" stroke="#5b6672" stroke-width="2"/>
+    <path d="M 540 470 L 526 464 L 526 476 Z" fill="#5b6672"/>
+    <line x1="340" y1="650" x2="340" y2="280" stroke="#5b6672" stroke-width="2"/>
+    <path d="M 340 270 L 334 284 L 346 284 Z" fill="#5b6672"/>
+    <text x="520" y="502" text-anchor="end" font-size="15" fill="#5b6672">ニューロン 1</text>
+    <text x="340" y="256" text-anchor="middle" font-size="15" fill="#5b6672">ニューロン 2</text>
+
+    <!-- 5 本の概念ベクトル（ほぼ直交だが完全ではない） -->
+    <g>
+      <line x1="340" y1="470" x2="485" y2="431" stroke="#e07a3f" stroke-width="3"/>
+      <path d="M 494 429 L 480 424 L 483 437 Z" fill="#e07a3f"/>
+      <text x="502" y="424" font-size="15" fill="#c96a30" font-weight="bold">猫</text>
+    </g>
+    <g>
+      <line x1="340" y1="470" x2="432" y2="352" stroke="#4472c4" stroke-width="3"/>
+      <path d="M 438 344 L 426 352 L 436 360 Z" fill="#4472c4"/>
+      <text x="446" y="338" font-size="15" fill="#2f6f9f" font-weight="bold">犬</text>
+    </g>
+    <g>
+      <line x1="340" y1="470" x2="340" y2="322" stroke="#6b8f71" stroke-width="3"/>
+      <path d="M 340 312 L 334 326 L 346 326 Z" fill="#6b8f71"/>
+      <text x="340" y="300" text-anchor="middle" font-size="15" fill="#4f7256" font-weight="bold">フランス語</text>
+    </g>
+    <g>
+      <line x1="340" y1="470" x2="248" y2="352" stroke="#7d5ba6" stroke-width="3"/>
+      <path d="M 242 344 L 244 360 L 254 352 Z" fill="#7d5ba6"/>
+      <text x="222" y="338" text-anchor="end" font-size="15" fill="#5c3f80" font-weight="bold">括弧</text>
+    </g>
+    <g>
+      <line x1="340" y1="470" x2="195" y2="431" stroke="#c0504d" stroke-width="3"/>
+      <path d="M 186 429 L 197 437 L 200 424 Z" fill="#c0504d"/>
+      <text x="178" y="424" text-anchor="end" font-size="15" fill="#a8433f" font-weight="bold">DNA</text>
+    </g>
+
+    <g>
+      <rect x="130" y="740" width="430" height="86" rx="8" fill="#f7f4fb" stroke="#7d5ba6" stroke-width="1.5"/>
+      <text x="345" y="770" text-anchor="middle" font-size="16" fill="#5c3f80" font-weight="bold">重ね合わせ（superposition）</text>
+      <text x="345" y="796" text-anchor="middle" font-size="14" fill="#22303c">「ほぼ直交」な方向なら次元数より多く詰め込める</text>
+      <text x="345" y="818" text-anchor="middle" font-size="13" fill="#8a939d">同時に発火する概念が少ないので干渉の実害が小さい</text>
+    </g>
+  </g>
+
+  <!-- ===== layer 2: (b) だから 1 ニューロンが多義になる ===== -->
+  <g id="layer2_polysemantic">
+    <text x="620" y="112" font-size="23" font-weight="bold" fill="#22303c">(b) 1 ニューロンが複数の概念に反応</text>
+    <text x="620" y="146" font-size="16" fill="#5b6672">ニューロン 1 の軸に、複数の概念が成分を持つ</text>
+
+    <!-- ニューロン1軸への射影を強調 -->
+    <text x="620" y="200" font-size="16" fill="#22303c" font-weight="bold">ニューロン 1 が拾ってしまう成分</text>
+
+    <g>
+      <rect x="620" y="222" width="360" height="34" rx="4" fill="#fdf0e4" stroke="#e0a878"/>
+      <rect x="620" y="222" width="288" height="34" rx="4" fill="#e8a33d" stroke="#c9862c"/>
+      <text x="634" y="245" font-size="15" fill="#22303c">猫</text>
+      <text x="966" y="245" text-anchor="end" font-size="14" fill="#22303c">0.80</text>
+    </g>
+    <g>
+      <rect x="620" y="266" width="360" height="34" rx="4" fill="#fdf0e4" stroke="#e0a878"/>
+      <rect x="620" y="266" width="180" height="34" rx="4" fill="#e8a33d" stroke="#c9862c"/>
+      <text x="634" y="289" font-size="15" fill="#22303c">犬</text>
+      <text x="966" y="289" text-anchor="end" font-size="14" fill="#22303c">0.50</text>
+    </g>
+    <g>
+      <rect x="620" y="310" width="360" height="34" rx="4" fill="#fdf0e4" stroke="#e0a878"/>
+      <rect x="620" y="310" width="14" height="34" rx="4" fill="#f0d7b4" stroke="#c9862c"/>
+      <text x="648" y="333" font-size="15" fill="#8a939d">フランス語</text>
+      <text x="966" y="333" text-anchor="end" font-size="14" fill="#8a939d">0.04</text>
+    </g>
+    <g>
+      <rect x="620" y="354" width="360" height="34" rx="4" fill="#fdf0e4" stroke="#e0a878"/>
+      <rect x="620" y="354" width="126" height="34" rx="4" fill="#e8a33d" stroke="#c9862c"/>
+      <text x="634" y="377" font-size="15" fill="#22303c">括弧</text>
+      <text x="966" y="377" text-anchor="end" font-size="14" fill="#22303c">0.35</text>
+    </g>
+    <g>
+      <rect x="620" y="398" width="360" height="34" rx="4" fill="#fdf0e4" stroke="#e0a878"/>
+      <rect x="620" y="398" width="212" height="34" rx="4" fill="#e8a33d" stroke="#c9862c"/>
+      <text x="634" y="421" font-size="15" fill="#22303c">DNA</text>
+      <text x="966" y="421" text-anchor="end" font-size="14" fill="#22303c">0.59</text>
+    </g>
+
+    <g>
+      <rect x="620" y="470" width="360" height="120" rx="8" fill="#f6f2f2" stroke="#c0504d" stroke-width="2"/>
+      <text x="800" y="500" text-anchor="middle" font-size="16" fill="#a8433f" font-weight="bold">多義性（polysemanticity）</text>
+      <text x="800" y="530" text-anchor="middle" font-size="15" fill="#22303c">ニューロン 1 は「猫」でも「DNA」でも</text>
+      <text x="800" y="554" text-anchor="middle" font-size="15" fill="#22303c">「括弧」でも発火する</text>
+      <text x="800" y="578" text-anchor="middle" font-size="14" fill="#a8433f" font-weight="bold">→ 何を表すか特定できない</text>
+    </g>
+
+    <!-- (b) → (c) の矢印 -->
+    <g>
+      <path d="M 800 620 L 800 676" stroke="#22303c" stroke-width="3" fill="none"/>
+      <path d="M 800 688 L 792 672 L 808 672 Z" fill="#22303c"/>
+      <text x="820" y="660" font-size="15" fill="#22303c">SAE で展開</text>
+    </g>
+    <g>
+      <rect x="620" y="700" width="360" height="126" rx="8" fill="#eef4ef" stroke="#6b8f71" stroke-width="2"/>
+      <text x="800" y="730" text-anchor="middle" font-size="16" fill="#3f5e46" font-weight="bold">解きほぐすには広い場所が要る</text>
+      <text x="800" y="762" text-anchor="middle" font-size="15" fill="#22303c">768 次元 → 12288 次元（過完備）</text>
+      <text x="800" y="790" text-anchor="middle" font-size="14" fill="#5b6672">＋ 少数しか発火させない（スパース性）</text>
+      <text x="800" y="814" text-anchor="middle" font-size="13" fill="#8a939d">元と同じ広さでは概念を並べられない</text>
+    </g>
+  </g>
+
+  <!-- ===== layer 3: (c) SAE で 1 特徴 1 概念に分離 ===== -->
+  <g id="layer3_sae">
+    <text x="1050" y="112" font-size="23" font-weight="bold" fill="#22303c">(c) 1 特徴 = 1 概念 に分離</text>
+    <text x="1050" y="146" font-size="16" fill="#5b6672">各概念が自分専用の軸を持つ</text>
+
+    <!-- 過完備な疎ベクトル -->
+    <rect x="1060" y="190" width="70" height="600" rx="4" fill="#fafbfc" stroke="#b9c1ca" stroke-width="2"/>
+    <rect x="1060" y="238" width="70" height="26" fill="#e8a33d" stroke="#c9862c"/>
+    <rect x="1060" y="330" width="70" height="26" fill="#4472c4" stroke="#2f6f9f"/>
+    <rect x="1060" y="446" width="70" height="26" fill="#6b8f71" stroke="#4f7256"/>
+    <rect x="1060" y="560" width="70" height="26" fill="#7d5ba6" stroke="#5c3f80"/>
+    <rect x="1060" y="672" width="70" height="26" fill="#c0504d" stroke="#a8433f"/>
+
+    <!-- 引き出し線とラベル -->
+    <line x1="1140" y1="251" x2="1190" y2="251" stroke="#c9862c" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <text x="1200" y="257" font-size="16" fill="#c96a30" font-weight="bold">猫</text>
+    <line x1="1140" y1="343" x2="1190" y2="343" stroke="#2f6f9f" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <text x="1200" y="349" font-size="16" fill="#2f6f9f" font-weight="bold">犬</text>
+    <line x1="1140" y1="459" x2="1190" y2="459" stroke="#4f7256" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <text x="1200" y="465" font-size="16" fill="#4f7256" font-weight="bold">フランス語</text>
+    <line x1="1140" y1="573" x2="1190" y2="573" stroke="#5c3f80" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <text x="1200" y="579" font-size="16" fill="#5c3f80" font-weight="bold">括弧</text>
+    <line x1="1140" y1="685" x2="1190" y2="685" stroke="#a8433f" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <text x="1200" y="691" font-size="16" fill="#a8433f" font-weight="bold">DNA</text>
+
+    <text x="1095" y="182" text-anchor="middle" font-size="17" font-weight="bold" fill="#22303c">f</text>
+    <text x="1095" y="816" text-anchor="middle" font-size="14" fill="#5b6672">12288 次元</text>
+    <text x="1095" y="838" text-anchor="middle" font-size="13" fill="#8a939d">大半は 0</text>
+
+    <g>
+      <rect x="1290" y="700" width="270" height="94" rx="8" fill="#fff8f1" stroke="#e07a3f" stroke-width="2"/>
+      <text x="1425" y="730" text-anchor="middle" font-size="16" fill="#c96a30" font-weight="bold">これが SAE の目標</text>
+      <text x="1425" y="758" text-anchor="middle" font-size="14" fill="#22303c">1 特徴が 1 概念に対応</text>
+      <text x="1425" y="780" text-anchor="middle" font-size="13" fill="#8a939d">（monosemantic）</text>
+    </g>
+  </g>
+
+</svg>

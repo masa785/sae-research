@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900"
+     font-family="Yu Gothic, YuGothic, Hiragino Sans, Meiryo, sans-serif">
+
+  <!-- ============================================================
+       U の役割 ─ 過完備な z と、因果を担う h をつなぐ座標変換
+       (a) R^n の中に傾いて置かれた m 次元平面 H。z はその上にしか乗らない
+       (b) 同じ点を平面上の座標 h として読んだもの
+       中央の往復矢印が U（持ち上げ）と U^T（射影）
+       PowerPoint 用にレイヤーごとの <g id="layerN_*"> で分けてある。
+       矢印の頭は marker ではなく path で描いてある（グループ解除対策）。
+       ============================================================ -->
+
+  <!-- ===== layer 0: タイトルとパネル見出し ===== -->
+  <g id="layer0_base">
+    <text x="80" y="62" font-size="30" font-weight="bold" fill="#22303c">U の役割 ─ 過完備な z と、因果を担う h をつなぐ座標変換</text>
+    <text x="80" y="98" font-size="18" fill="#5b6672">SAE の特徴 z は n 次元空間にあるが、情報は m 次元の平面の上にしか存在しない（n ≫ m）</text>
+
+    <text x="80" y="162" font-size="22" font-weight="bold" fill="#22303c">(a) 広い空間の中の、傾いた m 次元平面</text>
+    <text x="80" y="192" font-size="16" fill="#5b6672">軸は n 本あるが、z はこの平面から出られない</text>
+  </g>
+
+  <!-- ===== layer 1: 過完備空間 R^n の軸 ===== -->
+  <g id="layer1_space">
+    <line x1="360" y1="620" x2="580" y2="697" stroke="#b8c0c9" stroke-width="1.5"/>
+    <line x1="360" y1="620" x2="572" y2="536" stroke="#b8c0c9" stroke-width="1.5"/>
+    <line x1="360" y1="620" x2="360" y2="424" stroke="#b8c0c9" stroke-width="1.5"/>
+    <line x1="360" y1="620" x2="178" y2="677" stroke="#b8c0c9" stroke-width="1.5" stroke-dasharray="5 5"/>
+    <line x1="360" y1="620" x2="238" y2="474" stroke="#b8c0c9" stroke-width="1.5" stroke-dasharray="5 5"/>
+
+    <text x="108" y="258" font-size="26" font-style="italic" fill="#8a949e">R<tspan font-size="16" dy="-10">n</tspan></text>
+    <text x="108" y="288" font-size="15" fill="#8a949e">SAE の過完備特徴空間</text>
+    <text x="108" y="310" font-size="15" fill="#8a949e">（n 次元）</text>
+
+    <text x="150" y="706" font-size="15" fill="#8a949e">軸は n 本</text>
+
+    <circle cx="360" cy="620" r="4" fill="#5b6672"/>
+    <text x="336" y="642" text-anchor="end" font-size="15" fill="#5b6672">O</text>
+  </g>
+
+  <!-- ===== layer 2: m 次元部分空間（平面 H） ===== -->
+  <g id="layer2_plane">
+    <polygon points="282,642 528,701 698,566 451,507" fill="#4472c4" fill-opacity="0.13"
+             stroke="#4472c4" stroke-width="2.5"/>
+
+    <!-- 平面上の格子（= 平面の中の座標系） -->
+    <g stroke="#4472c4" stroke-width="1" stroke-opacity="0.35">
+      <line x1="322" y1="611" x2="568" y2="670"/>
+      <line x1="378" y1="566" x2="624" y2="625"/>
+      <line x1="435" y1="521" x2="681" y2="580"/>
+      <line x1="320" y1="652" x2="490" y2="517"/>
+      <line x1="397" y1="670" x2="567" y2="535"/>
+      <line x1="474" y1="689" x2="644" y2="554"/>
+    </g>
+
+    <text x="600" y="442" text-anchor="middle" font-size="20" font-weight="bold" fill="#2f5aa8"><tspan font-style="italic">H</tspan>：有効潜在部分空間（m 次元）</text>
+    <line x1="505" y1="454" x2="478" y2="508" stroke="#2f5aa8" stroke-width="1.2"/>
+  </g>
+
+  <!-- ===== layer 3: 平面を張る基底 = U の列 ===== -->
+  <g id="layer3_basis">
+    <line x1="360" y1="620" x2="435" y2="638" stroke="#e07a3f" stroke-width="4"/>
+    <path d="M 437 639 L 421 641 L 424 630 Z" fill="#e07a3f"/>
+    <text x="446" y="664" font-size="19" font-weight="bold" fill="#c96a30">u<tspan font-size="13" dy="5">1</tspan></text>
+
+    <line x1="360" y1="620" x2="420" y2="572" stroke="#e07a3f" stroke-width="4"/>
+    <path d="M 422 570 L 414 584 L 406 575 Z" fill="#e07a3f"/>
+    <text x="428" y="558" font-size="19" font-weight="bold" fill="#c96a30">u<tspan font-size="13" dy="5">2</tspan></text>
+
+    <text x="80" y="352" font-size="16" font-weight="bold" fill="#c96a30">U =（u<tspan font-size="11" dy="4">1</tspan><tspan dy="-4"> </tspan>u<tspan font-size="11" dy="4">2</tspan><tspan dy="-4"> … u</tspan><tspan font-size="11" dy="4">m</tspan><tspan dy="-4">）</tspan></text>
+    <text x="80" y="376" font-size="15" fill="#5b6672">平面を張る正規直交基底。n 行 m 列の行列で、</text>
+    <text x="80" y="398" font-size="15" fill="#5b6672">列の 1 本ずつが下のオレンジの矢印に対応する。</text>
+  </g>
+
+  <!-- ===== layer 4: 平面の上に乗る点 z ===== -->
+  <g id="layer4_point">
+    <!-- 平面の外の方向には成分がない -->
+    <line x1="538" y1="592" x2="538" y2="536" stroke="#8a949e" stroke-width="1.8" stroke-dasharray="5 4"/>
+    <path d="M 538 528 L 532 542 L 544 542 Z" fill="#8a949e"/>
+    <text x="552" y="534" font-size="15" fill="#5b6672">平面の外の方向</text>
+    <text x="552" y="554" font-size="15" font-weight="bold" fill="#22303c">成分 = 0</text>
+
+    <circle cx="538" cy="598" r="8" fill="#6b8f71" stroke="#ffffff" stroke-width="2"/>
+    <text x="516" y="592" text-anchor="end" font-size="22" font-weight="bold" fill="#4f7256">z</text>
+
+    <text x="80" y="766" font-size="16" fill="#22303c">z はこの平面の<tspan font-weight="bold">上にしか乗らない</tspan>。平面の外（残り n − m 方向）の成分はゼロ。</text>
+  </g>
+
+  <!-- ===== layer 5: 平面の中の座標 h ===== -->
+  <g id="layer5_coords">
+    <text x="940" y="162" font-size="22" font-weight="bold" fill="#22303c">(b) 平面の中の座標として見た h</text>
+    <text x="940" y="192" font-size="16" fill="#5b6672">情報は m 個の数で言い尽くせる</text>
+
+    <g stroke="#4472c4" stroke-width="1" stroke-opacity="0.35">
+      <line x1="1020" y1="555" x2="1340" y2="555"/>
+      <line x1="1020" y1="460" x2="1340" y2="460"/>
+      <line x1="1170" y1="716" x2="1170" y2="432"/>
+      <line x1="1270" y1="716" x2="1270" y2="432"/>
+    </g>
+
+    <line x1="1015" y1="650" x2="1352" y2="650" stroke="#e07a3f" stroke-width="2.5"/>
+    <path d="M 1360 650 L 1344 644 L 1344 656 Z" fill="#e07a3f"/>
+    <line x1="1070" y1="722" x2="1070" y2="412" stroke="#e07a3f" stroke-width="2.5"/>
+    <path d="M 1070 404 L 1064 420 L 1076 420 Z" fill="#e07a3f"/>
+
+    <text x="1372" y="644" font-size="17" font-weight="bold" fill="#5b6672">h<tspan font-size="12" dy="5">1</tspan></text>
+    <text x="1372" y="668" font-size="13" fill="#c96a30">u<tspan font-size="10" dy="3">1</tspan><tspan dy="-3"> 方向</tspan></text>
+    <text x="1070" y="384" text-anchor="middle" font-size="17" font-weight="bold" fill="#5b6672">h<tspan font-size="12" dy="5">2</tspan></text>
+    <text x="1070" y="362" text-anchor="middle" font-size="13" fill="#c96a30">u<tspan font-size="10" dy="3">2</tspan><tspan dy="-3"> 方向</tspan></text>
+
+    <line x1="1220" y1="546" x2="1220" y2="650" stroke="#6b8f71" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <line x1="1220" y1="546" x2="1070" y2="546" stroke="#6b8f71" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <circle cx="1220" cy="546" r="8" fill="#6b8f71" stroke="#ffffff" stroke-width="2"/>
+    <text x="1236" y="538" font-size="22" font-weight="bold" fill="#4f7256">h</text>
+
+    <text x="940" y="766" font-size="16" fill="#22303c">因果行列 M・B は、<tspan font-weight="bold">この m 次元の座標系の上で</tspan>定義する。</text>
+  </g>
+
+  <!-- ===== layer 6: U による往復（射影と持ち上げ） ===== -->
+  <g id="layer6_map">
+    <line x1="740" y1="480" x2="918" y2="480" stroke="#22303c" stroke-width="3"/>
+    <path d="M 930 480 L 914 473 L 914 487 Z" fill="#22303c"/>
+    <text x="835" y="462" text-anchor="middle" font-size="19" font-weight="bold" fill="#22303c">U<tspan font-size="13" dy="-8">T</tspan><tspan dy="8"> z = h</tspan></text>
+    <text x="835" y="508" text-anchor="middle" font-size="15" fill="#5b6672">射影（n 次元 → m 次元）</text>
+
+    <text x="835" y="552" text-anchor="middle" font-size="15" font-weight="bold" fill="#4f7256">可逆・情報の損失なし</text>
+
+    <line x1="930" y1="600" x2="752" y2="600" stroke="#22303c" stroke-width="3"/>
+    <path d="M 740 600 L 756 593 L 756 607 Z" fill="#22303c"/>
+    <text x="835" y="582" text-anchor="middle" font-size="19" font-weight="bold" fill="#22303c">U h = z</text>
+    <text x="835" y="628" text-anchor="middle" font-size="15" fill="#5b6672">持ち上げ（m 次元 → n 次元）</text>
+  </g>
+
+  <!-- ===== layer 7: 誤解しやすい 3 点 ===== -->
+  <g id="layer7_notes">
+    <line x1="80" y1="792" x2="1520" y2="792" stroke="#d8dde3" stroke-width="1.5"/>
+
+    <text x="80" y="820" font-size="17" font-weight="bold" fill="#c96a30">U は情報を増やさない</text>
+    <text x="80" y="844" font-size="15" fill="#5b6672">U<tspan font-size="11" dy="-6">T</tspan><tspan dy="6">U = I</tspan><tspan font-size="11" dy="4">m</tspan><tspan dy="-4"> の等長埋め込み。器が n 次元に広がる</tspan></text>
+    <text x="80" y="866" font-size="15" fill="#5b6672">だけで、自由度は m のまま。</text>
+
+    <text x="570" y="820" font-size="17" font-weight="bold" fill="#c96a30">疎性を作るのは U ではない</text>
+    <text x="570" y="844" font-size="15" fill="#5b6672">z が疎になるのは Encoder の TopK による。</text>
+    <text x="570" y="866" font-size="15" fill="#5b6672">U が決めるのは平面の向きだけ。</text>
+
+    <text x="1060" y="820" font-size="17" font-weight="bold" fill="#c96a30">因果は h の上で考える</text>
+    <text x="1060" y="844" font-size="15" fill="#5b6672">冗長な n 次元で矢印を引くのではなく、真の</text>
+    <text x="1060" y="866" font-size="15" fill="#5b6672">自由度である m 次元で M・B を推定する。</text>
+  </g>
+
+</svg>

@@ -1,0 +1,1767 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>実験の歩み — GCL-SAE 研究レポート</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html">GCL-SAE <span>研究レポート</span></a>
+    <nav class="nav">
+      <a href="index.html">現在地</a>
+      <a href="method.html">手法と理論</a>
+      <a href="timeline.html" aria-current="page">実験の歩み</a>
+      <a href="findings.html">発見の総括</a>
+      <a href="results.html">数値結果</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+<div class="page-head">
+  <div class="eyebrow">実験の歩み</div>
+  <h1>何を試し、何が分かってきたか</h1>
+  <p class="lede">
+    初期実装の修正から、オラクル診断による原因特定、理論の全面改訂、
+    本学習での後期劣化の解明まで。日付順に並べ、方針が覆った箇所を明示する。
+  </p>
+</div>
+
+<div class="toc">
+  <span class="label">このページの内容</span>
+  <ol>
+    <li><a href="#early">初期(v1〜v4): 実装の修正</a></li>
+    <li><a href="#d0719">2026-07-19: オラクル診断と理論改訂</a></li>
+    <li><a href="#d0721">2026-07-21: 本学習と後期劣化の解明</a></li>
+    <li><a href="#d0722">2026-07-22: seed 依存性の決着と GCL 必要性</a></li>
+    <li><a href="#d0726">2026-07-26: Phase B 始動 — SHD 導入・後処理の誤り発覚・A8 の予測外れ</a></li>
+    <li><a href="#d0727">2026-07-27: A8 仮説の否定・ベースライン比較・負例修正の再現</a></li>
+    <li><a href="#d0728">2026-07-28: スケール実験と、比較実験の交絡の発覚</a></li>
+    <li><a href="#d0729">2026-07-29: 比較対象の取り違えが判明 — 先行研究の公式実装との直接比較</a></li>
+    <li><a href="#d0731">2026-07-31: 可逆 MLP 混合で L1 への回答が取れた</a></li>
+    <li><a href="#d0802">2026-08-02: L1 への回答が完成し、A8 の必要性も実証</a></li>
+    <li><a href="#d0804">2026-08-04: 負例サンプリングの決着</a></li>
+    <li><a href="#d0804b">2026-08-04(続き): 過完備度が高次元での劣化の原因と判明</a></li>
+    <li><a href="#d0909">2026-09-09: 高次元失敗の再検討 — 「壁」の根拠が崩れ、評価側の説明も否定された</a></li>
+    <li><a href="#d0912">2026-09-12: 段差の位置を h_dim = 5–6 に確定</a></li>
+  </ol>
+</div>
+
+<section>
+<h2 id="early">初期(v1〜v4): 実装の修正</h2>
+
+<div class="timeline">
+  <div class="tl-item">
+    <div class="tl-date">v1 — 初版修正</div>
+    <div class="tl-title">ドメイン数 4→8、LiNGAM 後処理を追加</div>
+    <p class="small muted">当時の判断の一部(mu_range の縮小)は後の診断で覆る。</p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">v2 / v3 — 理論整合</div>
+    <div class="tl-title">tril 制約を NOTEARS ペナルティへ、アンカー正則化と損失 warmup を導入</div>
+    <p class="small">
+      <code>tril</code> は学習開始時点で「インデックス順 = 真の因果順序」を仮定してしまい、
+      誤った制約下で ε̂ が歪む。学習中は M を自由行列とし、<strong>因果順序の発見は
+      学習後の LiNGAM に委ねる</strong>方式へ。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">test1 — オラクル検証</div>
+    <div class="tl-title">LiNGAM の適用先を確定</div>
+    <p class="small">
+      誤って ε̂(残差ノイズ)に適用していた。A1 条件により ε は定義上「成分間が互いに独立」で、
+      M による因果構造を一切含まない(真の ε に LiNGAM をかけると隣接行列が全ゼロになる)。
+      <strong>正しくは h に適用する</strong>。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">v4 — バグ修正</div>
+    <div class="tl-title">GCL 負例サンプリングの自己参照を除外</div>
+    <p class="small">
+      単純な <code>randperm</code> では「負例」のうち実際は同じドメインである誤ラベルの割合が高い
+      (n = 2 で約 50%、n = 8 で約 12.5%)。GCL 損失が学習しない一因だった。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">診断A / test5</div>
+    <div class="tl-title">GCL スコアラー単体は学習できるが、結合系では収束しない</div>
+    <p class="small">
+      この乖離が Phase A の中心課題になる。なお当時「<code>domain_mu_range = 5.0</code> が確定値」と
+      判断したが、後の診断1で<strong>構造復元にはむしろ有害</strong>と判明する。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">リポジトリ整備</div>
+    <div class="tl-title">単一スクリプトを <code>gcl_sae/</code> パッケージ + YAML config へ</div>
+    <p class="small muted">新旧でモデルパラメータのビット単位一致を確認(等価リファクタ)。</p>
+  </div>
+</div>
+</section>
+
+<section>
+<h2 id="d0719">2026-07-19: オラクル診断と理論改訂</h2>
+
+<div class="timeline">
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-19</div>
+    <div class="tl-title">診断1 — 未収束の原因はエンコーダではなくデータ生成設計</div>
+    <p class="small">
+      エンコーダを外して真の h を直接与えるオラクル診断(<code>test6</code>)を実施。
+      <strong>オラクルでも復元に失敗</strong>(B_err 4.25 / M_err 1.97)し、
+      問題が目的関数 × データ生成にあると確定した。原因は 3 点。
+    </p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>原因</th><th>内容</th><th style="width:12em;">修正効果</th></tr></thead>
+      <tbody>
+        <tr><td>ドメインパラメータの全成分共有</td>
+            <td>mu/scale が全成分で同一 → ノイズ成分が u の条件付きで交換可能になり、判別器が成分の混ぜ替えを検出できない(SV 条件のランク不足)</td>
+            <td>per-dim 化で ε 復元相関 0.53 → 0.92</td></tr>
+        <tr><td>h<sub>0</sub> ~ U(0,1) の分散不足</td>
+            <td>length = 1 では B の情報が 1 遷移のみで、B·h<sub>0</sub> 項がノイズに埋もれる</td>
+            <td>h0_scale = 5 で B_err 5.4 → 0.41</td></tr>
+        <tr><td>anchor 損失とゼロ列の矛盾</td>
+            <td>真の M にゼロ列があるのに、anchor 損失は各列に非ゼロの排他的エントリを強制 → 偽エントリを作る</td>
+            <td>anchor_M = 0 で M_err 0.50 → 0.28</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-19</div>
+    <div class="tl-title">先行研究照合 — 原論文の合成実験にドメイン変数は存在しない</div>
+    <p class="small">
+      本リポジトリは Song et al. のコード(temp-inst-sae)のフォークで、
+      <code>synthetic/legacy/</code> と <code>examples/</code> は import パス等以外は原論文コードとバイト同一。
+      原論文のノイズは laplace(0, scale) 固定で、<strong>ドメイン構造と GCL は本研究の独自拡張</strong>。
+      コード中の「A3 条件」は原論文の A3 とは別物という用語の混乱も発見した。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-19</div>
+    <div class="tl-title">最小差分プロトコルの確定</div>
+    <p class="small">
+      原論文設定からの差分を「非線形観測」と「mu = 0・per-dim スケール変調」に限定。
+      h<sub>0</sub> の分散不足には h0_scale をいじる代わりに
+      <strong>burn-in(length = 5、最終 2 時刻のみ学習に使用)</strong>で対応し、原論文の長系列設定に忠実にした。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-19</div>
+    <div class="tl-title">理論の全面改訂 — 投稿時に致命傷になり得る欠陥 4 点を修正</div>
+    <ul class="small">
+      <li><strong>位置変調ラプラスは指数型分布族ではない</strong> → μ = 0・スケール変調のみに統一。
+        副産物として必要ドメイン数が 2m+1 → m+1 に緩和。</li>
+      <li><strong>識別器のスコア関数に必須の項が欠けていた</strong> → β(u)・α(ε̂) を追加(<code>k1</code> 形)。</li>
+      <li><strong>旧 A8 は循環論法だった</strong>(結論そのものを仮定していた)→ 検証可能な「構造最小性」へ再構成。</li>
+      <li>GCL 同定定理の<strong>引用誤り</strong>を訂正。</li>
+    </ul>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-19</div>
+    <div class="tl-title">A8 検証で原論文の真値が違反と判明、真値を修正</div>
+    <p class="small">
+      検証器を実装して原論文の真値を検査したところ A8 違反を検出。
+      B の 0.6 エッジを移動した <code>a8_fixed</code> を採用し、オラクル再検証で
+      <strong>3/3 seeds 復元成功</strong>(構造復元 0.22〜0.25)。
+      GCL の寄与も全 seeds で一貫して観測された。
+    </p>
+  </div>
+</div>
+</section>
+
+<section>
+<h2 id="d0721">2026-07-21: 本学習と後期劣化の解明</h2>
+
+<p>
+Phase A の最後の関門「エンコーダ込みでの GCL 必要性の実証」に着手した日。
+バグの発見から始まり、原因不明の劣化を追い、最終的に理論と実装のギャップに行き着いた。
+</p>
+
+<div class="timeline">
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-21 ①</div>
+    <div class="tl-title">GCL の warmup がスコアラーを恒久的に殺していた</div>
+    <p class="small">
+      最初の ablation で、GCL 有りの条件でも <code>gcl_loss</code> が全 run で ln(4) = 1.3863 に張り付き、
+      <strong>実質「off 対 off」の比較</strong>になっていたことが判明。
+      機序は、係数 0 の warmup 期間に weight_decay だけが効いてスコアラーのパラメータが 0 に潰れ、
+      <code>u_embedding = 0</code> だと正例と負例が同一経路を通って勾配が完全に打ち消す
+      ゼロ勾配停留点に固着するというもの。オラクルで GCL が効いていたのは warmup を通していなかったため。
+    </p>
+    <div class="callout key" style="margin-top:.6rem;">
+      <span class="label">教訓の一般形</span>
+      係数 0 の warmup 期間は「そのモジュールを止める」のではなく「weight_decay だけを効かせる」。
+      対称性のある識別器では不可逆に潰れうる。
+    </div>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-21 ②</div>
+    <div class="tl-title">修正後、GCL の必要性を非線形設定で実証</div>
+    <p class="small">
+      50k × 3 seeds で <strong>3/3 seeds とも GCL 有りが優位</strong>
+      (構造復元 1.41〜2.10 対 2.53〜3.00、MCC 0.977–0.990 対 0.946–0.968)。
+      貢献ストーリーは保たれた。<a href="results.html#ablation">数値</a>
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-21 ③</div>
+    <div class="tl-title">原因不明の後期劣化 — 総当たりが全部空振り</div>
+    <p class="small">
+      全 run で 8k〜15k step が最良で、その後 50k に向けて単調に劣化する現象が残った
+      (MCC は 0.99 を維持したまま B_err が増える)。損失構成・kl_div 係数・lr・burn-in 長を
+      振ったが<strong>すべて現行設定が最良</strong>で、劣化は消えなかった。
+      評価指標のスケール不定性も疑ったが寄与は 14% にとどまった。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-21 ④</div>
+    <div class="tl-title">真値初期化診断 — 損失の最適解が真値でないと確定</div>
+    <p class="small">
+      データは毎ステップ生成し直すオンライン生成なので統計的過学習はありえない。ならば
+      「十分学習すると誤差が増える」は<strong>損失の最適解自体が真値からずれている</strong>ことを意味する。
+      B/M を真値に置いて学習すると 200 step で 0.168 → 2.82 に飛び、同じ劣化パターンを辿って
+      同じ場所(1.777)に落ち着いた。仮説は直接確認された。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-21 ⑤</div>
+    <div class="tl-title">損失は「正しく機能した上で」真値を捨てていた</div>
+    <p class="small">
+      ĥ と真の h の関係を一般線形写像 L として推定すると、当てはまりは <strong>R² = 0.999</strong>
+      (非線形歪みは無い)だが<strong>混合が残る</strong>(非対角/対角 0.214)。
+      真値を ĥ 空間へ写した構造で ε を計算すると<strong>成分間に 0.336 の相関が出る</strong>一方、
+      学習解は 0.055 で GCL 損失も低い。独立性を要求する損失にとって、真値相当は「悪い解」に見えていた。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-21 ⑥</div>
+    <div class="tl-title">ドメイン変調の強化は無効(予測が外れた)</div>
+    <p class="small">
+      「変調を強めれば混合が減る」と予測してスケール範囲を広げたが、
+      <strong>GCL 損失は下がる(1.32 → 1.02)のに混合は減らない</strong>。
+      表現に混合があっても (M, B) 側で辻褄を合わせられるため、
+      <strong>GCL は ĥ の混合を検出できない</strong>と分かった。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-21 ⑦</div>
+    <div class="tl-title">原因特定 — 理論が要求する「スパース最小解の選択」を実装が満たしていなかった</div>
+    <p class="small">
+      定式化 §8 を読み直すと、同定の主張は「グローバル最適化(スパース最小解の選択)」を前提にしており、
+      A8 もサポート数の最小性に依拠している。ところが実装の L1 係数は 1e-5 で事実上ゼロだった。
+      <strong>1e-3 にすると混合 0.083 / 構造復元 0.383 / 後期劣化も消失</strong>。
+      それまでの ablation は sparsity を 0 にする方向しか試しておらず、強める方向を一度も試していなかった。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-21 ⑧</div>
+    <div class="tl-title">マルチシード検証と初期局所解の対策</div>
+    <p class="small">
+      100k × 5 seeds では <strong>DoD 3/5</strong>(平均 0.587 ± 0.430)。
+      s47 が質的に失敗し(混合 0.305)、原因は初期に B/M が悪い値に入ってエンコーダを引きずる悪循環だった。
+      SV 条件の条件数で説明を試みたが外れ(失敗 seed のほうが良好)、
+      <strong>M/B_sparsity の warmup で s47 は MCC 0.9977 / 構造復元 0.470 まで回復</strong>。
+      ただし単独 seed の結果で、5 seeds 検証が必要。
+    </p>
+  </div>
+</div>
+</section>
+
+<section>
+<h2 id="d0722">2026-07-22: seed 依存性の決着・GCL 必要性の確立・Phase A クローズ</h2>
+
+<div class="timeline">
+  <div class="tl-item">
+    <div class="tl-date">2026-07-22 ①</div>
+    <div class="tl-title">sparsity warmup は 5 seeds で棄却 — 失敗モードが seed で逆向き</div>
+    <p class="small">
+      s47 単独では決定打だった warmup を 5 seeds で検証すると、<strong>DoD 3/5 → 2/5 に悪化</strong>。
+      s47 は救えたが、成功していた s44/s45 を壊した(s45 は MCC 0.999→0.930 も崩壊)。
+      s45 は初期に L1 が弱いと混合が定着、s47 は初期に強い L1 が B/M を崩す、と
+      <strong>支配的な失敗モードが seed で逆向き</strong>で、単一の warmup スケジュールでは両立できない。
+      「単独 seed で対策を確定しない」教訓の実例。warmup は不採用。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-22 ②</div>
+    <div class="tl-title">GCL ablation を 1e-3 で決着 — 5/5 seeds で GCL 優位</div>
+    <p class="small">
+      旧 ablation は L1 = 1e-5 の「両条件とも悪い中での差」だったため、スパース最小性を効かせた
+      1e-3 で 100k × 5 seeds 再検証。<strong>5/5 seeds すべて GCL 有りが優位</strong>
+      (構造復元 0.587 対 1.499、GCL なしは DoD 0/5・MCC 0.933 まで崩壊)。
+      心配していた「1e-3 で差が消える」は外れ、むしろ GCL なしは MCC も崩れて
+      <strong>GCL が同定そのものに効く</strong>ことが示された。スパース性と GCL は別々の役割で
+      両方欠けない、という<strong>貢献ストーリーの核を 5 seeds 統計で確立</strong>した。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-22 ③</div>
+    <div class="tl-title">研究の位置づけを整理 — 非線形化は「混合のみ」</div>
+    <p class="small">
+      提案手法が非線形化しているのは観測写像(混合)だけで、因果メカニズム(SVAR-SEM)は線形のまま。
+      本質は「識別性の源泉の置き換え」── Song の辞書アンカー(観測側の恣意的固定)は非線形観測では
+      使えないので、補助変数 u のノイズ変調に置き換える。詳細は
+      <a href="method.html#goal">手法と理論</a>と<a href="findings.html#theory">発見の総括</a>。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-22 ④</div>
+    <div class="tl-title">Phase A クローズ — notears warmup の安全確認 + DoD 再定義</div>
+    <p class="small">
+      最後の残タスク⑧: <code>notears</code> warmup 撤廃版を1本実行し、GCL のような破綻が起きないか確認。
+      <strong>MCC 0.998・gcl_loss 1.326 と健全</strong>で崩壊なし。予測どおり notears は M に直接かかる
+      ペナルティで独自パラメータを持たず潰れる先が無い(GCL の warmup 潰れバグは波及しない)。
+      warmup ありの方がわずかに良いため <code>paper_min_delta</code> は現状維持。<br>
+      これで Phase A の残タスクは全消化。DoD を「3/3 再現」から<strong>平均±標準偏差 / 中央値ベース
+      (seed ≥ 5)</strong>へ再定義し、MCC 0.993=達成・構造復元は中央値 0.406 < 0.5=達成として
+      <strong>Phase A をクローズ</strong>。seed 依存性(s47 型の初期局所解)は Phase B のマルチシード統計へ引き継ぐ。
+    </p>
+  </div>
+</div>
+</section>
+
+<section>
+<h2 id="d0726">2026-07-26: Phase B 始動 — SHD 導入・後処理の誤り発覚・A8 の予測外れ</h2>
+
+<div class="timeline">
+  <div class="tl-item">
+    <div class="tl-date">2026-07-26 ①</div>
+    <div class="tl-title">SHD を導入し、既存ランへ遡及適用する基盤を作った</div>
+    <p class="small">
+      Phase B の DoD が要求する SHD が未実装だった(<code>utils.py</code> のものは未使用の死にコード)。
+      M(瞬間的因果 DAG)は<strong>反転を 1 と数え</strong>、B(ラグ行列)は向きの概念がないので成分ごとの
+      有無で数える、と分けて実装。あわせて学習済み <code>model.pt</code> から後処理だけ再実行する
+      <code>eval_from_checkpoint.py</code> を作り、乱数系列を再現して A/U/B/M の一致を検証してから走らせる方式に
+      した(<strong>再学習なしで過去 16 ランに新指標を付与</strong>できる。後方互換の検査器にもなる)。
+      再評価値は元の記録と完全一致。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-26 ②</div>
+    <div class="tl-title">SHD で見ると GCL の寄与は量的差でなく質的差だった</div>
+    <p class="small">
+      1e-3 の GCL ablation を SHD で見直すと、<strong>GCL あり 4/5 seeds が SHD = 0(構造を完全復元)、
+      GCL なしは 0/5</strong>。B_err+M_err の「0.629 対 1.490(2.4 倍)」という量的な差が、
+      「構造が当たったか外れたか」の質的な差として表れる。SHD は閾値 0.1 の二値化しか使わないため
+      係数のスケール不定性や L1 の縮小バイアスの影響を受けない。<strong>論文の主表は SHD を前面に出す</strong>。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-26 ③</div>
+    <div class="tl-title">事後 LiNGAM の適用先が誤っていた — VAR 残差への修正</div>
+    <p class="small">
+      LiNGAM ベースの置換補正が常に MCC ベースより大幅に悪く(合計誤差 2.727 対 0.395)、
+      推定因果順序が 6/6 ランで MCC の対応付けと食い違っていた。オラクル診断の結果、原因は
+      <strong>LiNGAM の中核仮定の破れ</strong>と判明: <code>h_t</code> に直接かけると「ノイズ」が
+      <code>B h_{t-1} + ε</code> になるが、<code>h_{t-1}</code> の成分間相関が 0.52–0.73 と強く独立でない。
+      正しくは<strong>ラグ効果を除いた残差</strong>にかける。しかも除去に使うのは構造係数 B ではなく
+      <strong>VAR 係数 (I−M)⁻¹B</strong>(オラクル M_err: h 直接=順序を誤る、構造 B=0.123、VAR 係数=0.011)。
+      修正後は LiNGAM ベース置換が MCC ベースと <strong>4/5 seeds で完全一致</strong>(以前は 0/6)。<br>
+      test1 が「h に適用が正しい」と結論できていたのは <code>length=1</code> 時代に h₀ が独立に近かったためで、
+      burn-in 導入でその前提が崩れていた。<strong>真の h 無しで正しいラベル付けが復元できる</strong>ので
+      Phase C(実データ)の前提条件が一つ片付いた。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-26 ④</div>
+    <div class="tl-title">A8 必要性の実証は予測が外れた — A8 違反でも劣化しない</div>
+    <p class="small">
+      原論文の真値(A8 違反)で 5 seeds × 100k。理論は「M32 の質量が B32 に吸収され縮約形へ退化する」と
+      予測していたが、<strong>5/5 seeds で M[2,1] は 0.14–0.29 に保持され、B[2,1] は ≈0.01</strong>。
+      吸収は起きず、成績はむしろ A8 成立版より良い(DoD 4/5 対 3/5)。<br>
+      仮説: 縮約解はサポート数でも L1 でも真値と縮退するが、縮約すると ε′₃ = ε₃ + 0.2ε₂ となり
+      <strong>成分独立性が壊れる</strong>ため GCL が排除している。つまり <strong>GCL が A8 の役割を代替</strong>している。
+      2×2 デザイン({A8 成立, 違反} × {GCL あり, なし})の 4 セル目で検証中。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-26 ⑤</div>
+    <div class="tl-title">NOTEARS の寄与は「平均を上げる」ではなく「最悪ケースを潰す」</div>
+    <p class="small">
+      <code>notears</code> 係数を 0 にした 5 seeds では、4/5 が baseline と互角(中央値 0.529 対 0.448)なのに
+      <strong>s47 だけが合計誤差 5.810・SHD 9 と壊滅</strong>し、標準偏差が平均を超える(1.571 ± 2.374)。
+      ablation 表は平均だけでなく<strong>中央値と最悪値を併記</strong>しないと誤読される。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-26 ⑥</div>
+    <div class="tl-title">アンカー正則化を復活させると、予測どおり M に偽エッジが立つ</div>
+    <p class="small">
+      理論改訂(2026-07-19)で証明から除去したアンカーサポート正則化を戻すと、合計誤差は
+      0.629 → 0.868 に悪化し、さらに <strong>5/5 seeds すべてで M の SHD が 1 以上</strong>になった
+      (baseline は 4/5 が 0)。真の M の第 3 列が全ゼロなのに各列へ排他的エントリを強制するため
+      偽エッジが 1 本立つ、というオラクル診断の予測と<strong>エッジ本数レベルで一致</strong>。
+      誤差の量ではなく離散量で当たったので、機序の証拠として強い。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-26 ⑦</div>
+    <div class="tl-title">負例修正は「外すと良くなる」— s47 の質的失敗が消えた</div>
+    <p class="small">
+      v4 で「GCL が学習しない根本原因の一つ」として入れた負例の自己参照除外を外すと、
+      <strong>全条件中で最良</strong>になった(SHD が <strong>5/5 seeds で 0</strong>、
+      MCC 0.9970 ± 0.0032、合計誤差 0.535 ± 0.124 で標準偏差も最小)。とくに
+      <strong>Phase A から残っていた s47 型の初期局所解による質的失敗が消えている</strong>
+      (1.457 / SHD 4 → 0.739 / SHD 0)。gcl_detach も sparsity warmup も解けなかった問題。<br>
+      仮説: 素の <code>randperm</code> では「負例」の約 12.5%(= 1/num_domains)が実際は同ドメインで、
+      これが<strong>ラベルノイズとして正則化に働く</strong>。判別課題が解ききれないため GCL スコアラーが
+      初期に過剰に自信を持てず、B/M を悪い値へ押し込む悪循環が起きにくい。
+      ただし乱数消費が変わり同一 seed でも軌道が一致しないので、<strong>seed を増やした追試と
+      誤ラベル率を明示的なハイパラにした実験</strong>が要る。論文の ablation 表では
+      「必要な要素」ではなく<strong>「外すと良くなる要素」として正直に報告する</strong>。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-26 ⑧</div>
+    <div class="tl-title">スケール実験の下ごしらえ — 真値を任意 h_dim へ一般化</div>
+    <p class="small">
+      a8_fixed を「M = 下副対角チェーン + B = 対角持続 + シンクから先頭への 0.6」の規則で一般化。
+      h_dim=3 では現行真値と完全一致し、<strong>m = 3, 5, 8 で A8 成立</strong>を確認(部分縮約競合 3/15/127 件を検査)。
+      SV 条件の必要ドメイン数は h_dim+1 なので <strong>h_dim=8 では num_domains を 12 に増やす必要がある</strong>
+      (既定の 8 では静かに同定不能になる)。
+    </p>
+  </div>
+</div>
+</section>
+
+<section>
+<h2 id="d0727">2026-07-27: A8 仮説の否定・ベースライン比較・負例修正の再現</h2>
+
+<div class="timeline">
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-27 ①</div>
+    <div class="tl-title">A8 × GCL の 2×2 が埋まり、「GCL が A8 を代替する」仮説は否定された</div>
+    <p class="small">
+      4 セル目(A8 違反 × GCL なし)を実行。<strong>GCL の主効果は大きい(0.6 前後 対 1.5 前後)が、
+      A8 の主効果も交互作用もほぼ無い</strong>(交互作用 ≈ 0.29、各セルの標準偏差 0.6–0.9 に埋もれる)。
+      行列を直接読むと、A8 違反 × GCL なしでも <strong>M32 → B32 の吸収は起きていない</strong>
+      (B[2,1] は最大 0.097、吸収なら 0.2 のはず)。対照の A8 成立 × GCL なしでも M のエッジは同様に潰れ、
+      <strong>M の劣化は A8 違反に固有ではない</strong>と分かった。逆に A8 が成立している baseline の s47 は
+      吸収パターン(M[2,1]=0.011 / B[2,1]=0.134)を示すので、<strong>吸収の有無は A8 違反の指標にならない</strong>。<br>
+      結論: この実験設定では <strong>A8 の実証的必要性は示せない</strong>。論文では A8 を「証明に必要な仮定」として
+      扱い、実証的必要性は主張しない。副産物として「真値を a8_fixed に変えたのは結果を良くするための操作ではない」
+      ことは示せた(原論文の真値でも同等以上)。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-27 ②</div>
+    <div class="tl-title">Linear IDOL の実装に 3 つの縮退 — 既定設定では自明解に落ちていた</div>
+    <p class="small">
+      ベースラインが seed 間でほぼ同一の誤差(3.401 ± 0.003 = 真値の総和)を出したので推定行列を確認したところ、
+      <strong>B も M も全ゼロ</strong>だった。当初「L1 が強すぎる」と診断したが、
+      <strong>L1 をゼロにしても動かず、診断は誤り</strong>。28 本のスイープで判明した実際の原因は 3 つの縮退:
+    </p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Linear IDOL の縮退</th><th>GCL-SAE で塞いでいるもの</th></tr></thead>
+      <tbody>
+        <tr><td><code>M = tril(M, diagonal=1)</code> が主対角を残す → <strong>M = I, B = 0 で残差ゼロの自明解</strong>
+          (学習後の対角は 1.000/1.001/0.998)</td><td><code>M_mask="off_diag"</code>(対角を構造的に除外)</td></tr>
+        <tr><td>潜在スケールのゲージが自由 → Z を縮めるだけで構造側の損失が下がる
+          (h_hat が真値の 0.07 倍、ゼロ初期化の B が動かない)</td><td><code>kl_div</code>(ε を固定スケールの事前分布に合わせる)</td></tr>
+        <tr><td><code>loss_sparse_Zt</code> が<strong>予測値</strong> M Z_t + B Z_(t-1) に L1 → 実質 B/M への追加 L1</td>
+          <td><code>z_sparsity</code> はエンコーダ出力に、<code>M/B_sparsity</code> は係数に個別にかかる</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="small">
+      いずれも実 LLM データでは構造復元を評価しないため表面化しない種類の問題。射影で縮退を潰して再調整すると
+      MCC 0.61 → 0.81、構造誤差 3.401(自明解)→ <strong>2.407</strong> まで改善し、比較が成立するようになった。
+      <strong>論文の baseline 節に「なぜ既存の線形 CRL 実装が非線形合成データで機能しないか」を機序として書ける</strong>。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-27 ③</div>
+    <div class="tl-title">ベースライン比較が揃った — 二段構えは表現の同定で詰む</div>
+    <p class="small">
+      通常 SAE(再構成 + z スパース性のみ)+ 事後 VAR-LiNGAM は <strong>MCC 0.7632 ± 0.1235 / SHD 中央値 6</strong>。
+      アーキテクチャ・データ・ステップ数は本手法と同一で、違いは「因果系の損失を同時に最適化するか、後付けにするか」
+      だけ。しかも事後の因果探索には本手法の知見を反映した正しい手順(VAR 残差)を与えている。
+      <strong>表現が同定されていなければ後段が何であっても無意味</strong>という、同時学習の必要性の直接的な証拠。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-27 ④</div>
+    <div class="tl-title">負例修正なしの優位が新しい seed でも再現 — 壊滅的失敗が 2/10 → 0/10</div>
+    <p class="small">
+      学習に使っていない seed 49–53 で baseline と対にして再実行。<strong>10 seeds 通算で、baseline は
+      壊滅的失敗(SHD ≥ 4)が 2/10(s47・s50)、負例修正なしは 0/10</strong>。標準偏差は 0.56 → 0.17。
+      失敗 seed が別々の組で出た上でどちらも消えているので、偶然では説明しにくい。
+      効いているのは「良い seed を良くする」ではなく<strong>「失敗 seed を作らない」</strong>方向。
+      次は誤ラベル率を明示的なハイパラにして機序を確定させる。
+    </p>
+  </div>
+</div>
+</section>
+
+<section>
+<h2 id="d0728">2026-07-28: スケール実験と、比較実験の交絡の発覚</h2>
+
+<div class="timeline">
+  <div class="tl-item">
+    <div class="tl-date">2026-07-28 ①</div>
+    <div class="tl-title">h_dim 3→5→8: 表現の同定は次元に耐えるが、構造復元は耐えない</div>
+    <p class="small">
+      真値を任意次元へ一般化した上で 100k × 5 seeds。<strong>MCC は h_dim=8 でも 5/5 seeds が 0.9 以上</strong>
+      (0.9786 ± 0.0196)なのに、<strong>エッジ数で正規化した SHD は 0.00 → 0.30 → 0.50 と単調に悪化</strong>する。
+      「エッジが増えたぶん SHD が増えただけ」では説明できず、1 エッジあたりの復元精度が落ちている。
+      h_dim=8 は seed 分散も小さい(± 0.314)ので、失敗 seed ではなく系統的な限界。
+      <strong>スケーラビリティは limitation として明示する</strong>。学習不足か容量限界かの切り分け(300k)は未実行。
+      なお DoD の絶対値 0.5 は h_dim=3 のエッジ 6 本を前提にした値で、次元をまたいで使えない。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-28 ②</div>
+    <div class="tl-title">合成データが「非線形観測」になっていなかった</div>
+    <p class="small">
+      Linear IDOL が単独 seed で MCC 0.9673 まで出たことから「線形エンコーダで足りてしまうのでは」と疑い、
+      <code>nonlinear_scale</code> を 0.0 / 0.25 / 0.5 / 1.0 で振った(本手法・Linear IDOL とも各 5 seeds)。
+      あわせて観測写像そのものの非線形度を測ったところ、
+      <strong>既定の nl=0.25 は線形当てはめ R² = 0.9993 — 線形で説明できない分は分散の 0.075%(残差振幅 3.1%)</strong>、nl=1.0 でも R² 0.991 だった。
+      <code>tanh</code> は単調で、|Ah| の平均が 2.61 の領域では飽和も緩い。
+      <strong>この設定で得た結果は、非線形性について肯定・否定どちらの主張の根拠にもならない</strong>。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-28 ③</div>
+    <div class="tl-title">ベースライン比較に交絡 — 線形手法の敗北は非線形性のせいではなかった</div>
+    <p class="small">
+      <strong>完全な線形観測(nl=0.0)でも Linear IDOL は MCC 0.81 / 構造誤差 2.398 / DoD 0/5</strong> と、
+      nl=1.0 と同程度に失敗する。MCC は非線形度にまったく反応しない(0.795–0.810)。<br>
+      原因は<strong>「最小差分」プロトコルが 2 つを同時に変えていること</strong>:
+      ① 観測の非線形化、② 識別性の源泉を辞書アンカーからドメイン変調へ置き換え。
+      Linear IDOL は②を使う機構を持たないので①の有無にかかわらず負ける。
+      つまり<strong>非線形性の効果を分離した比較になっていない</strong>。しかも①自体が実質動いていなかった(②)。<br>
+      <strong>危うかった点</strong>: nl=0.25 の 1 点だけで比較表を作っていたら「非線形設定で線形手法が失敗する」という
+      <strong>誤った因果の主張</strong>を論文に書くところだった。対照条件(nl=0.0)と、
+      変数が本当に動いているかの直接測定(R²)で露見した。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-28 ④</div>
+    <div class="tl-title">論文の看板の再検討(未決)</div>
+    <p class="small">
+      現在の実験群が支持しているのは「非線形拡張」ではなく<strong>「同定の源泉をアンカーから
+      補助変数へ置き換えられること」</strong>。選択肢は A(nl ≥ 2.0 や MLP 混合で非線形性を実質的に強める)/
+      B(看板を識別性の源泉の置き換えに組み替え、今ある結果をそのまま使う)/ C(両方)。
+      <strong>nl=0.0 を対照に持っているので、A を選べば非線形性の純粋な寄与を分離できる設計は手元にある</strong>。<br>
+      なおこれは Phase A/B の他の結果(GCL の必要性・スパース最小性・ablation・SAE+LiNGAM との比較)を
+      否定しない。影響するのは論文の看板と、非線形性を前面に出した動機付けの部分だけ。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-28 ⑤</div>
+    <div class="tl-title">原論文は合成実験の数値を報告していなかった — 比較方針の確定</div>
+    <p class="small">
+      比較方針を「他人の実装を自分で回す」から「<strong>原論文に記載された結果と同等以上を示す</strong>」へ切り替えるため、
+      原論文(38 ページ)の実験節と付録を精読した。判明したのは、
+      <strong>付録 A.3.1 の固定構造実験(我々が最小差分の元にしているもの)は図のみで数値表を持たない</strong>こと
+      (主指標は MCC、構造復元の数値は無し)。定量で並べられるのはスケーラビリティ実験の MCC ≈ 0.9 だけで、
+      次元が違いすぎて比較にならない。<br>
+      → 方針は「<strong>定量は自前指標(MCC / B_err / M_err / SHD)、定性は原論文と同形式の図</strong>」の二段構え。
+      <strong>原論文が数値を出していないこと自体、定量評価を導入したことが差分になる</strong>。<br>
+      副産物: 原論文のハイパラの多く(<strong>lr 8e-3 / wd 6e-4 / M の L1 1e-3</strong>)は我々が既に継承していた。
+      実質の差分は 6 点(観測の非線形化 / ドメイン変調 / M の制約 / B の L1 / length / GCL)に確定。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-28 ⑥</div>
+    <div class="tl-title">Figure 3 形式の図を作成 — 参照パネルが無いと自分の結果を不当に悪く見せる</div>
+    <p class="small">
+      <code>make_paper_figure.py</code> で原論文 Figure 3 と同じ 5 パネルを生成できるようにした。
+      ここで問題が一つ: 我々の相関行列は非対角が 0.60/0.81/0.69 と高く、原論文の図と並べると復元が悪く見える。
+      しかし<strong>真の潜在変数どうしの相関</strong>を測ると 0.58/0.78/0.67 とほぼ同値で、
+      非対角は<strong>推定誤差ではなくデータ側の性質</strong>だった(burn-in で h が定常化するため。
+      原論文は length=1 で h₀ が独立なので非対角がほぼ 0)。参照パネル (f) として図に追加した。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-28 ⑦</div>
+    <div class="tl-title">原論文設定からの梯子 — 各要素の役割が分離でき、より良い標準プロトコルが見つかった</div>
+    <p class="small">
+      原論文の設定(段1)から現行プロトコル(段4)へ<strong>1 変数ずつ</strong>動かす梯子を 5 seeds × 50k で実行し、
+      交絡なく寄与を分離した。<br>
+      <strong>段1(原論文の設定)は我々の実装では再現できない</strong>: B̂ の対角 0.22(真値 1.0)、M̂ ≤ 0.003、
+      gcl_loss は 5/5 seeds で ln4 ちょうど。この条件には同定の源泉が何も無い
+      (ドメイン変調なし = SV rank 0、GCL は死)。seed 分散がほぼゼロ(± 0.0066)なのは確定的な失敗モードの証拠。<br>
+      <strong>【2026-07-29 訂正】</strong>この段は「原論文の設定の再現」ではなく
+      <strong>「我々のモデルを原論文のデータ生成過程で回した条件」</strong>。原論文の手法は
+      エンコーダが <code>pinv(A)</code> でデコーダと結合した別構造のモデルで、失敗の原因は
+      「辞書アンカーが無いから」ではなく<strong>モデル構造の違い</strong>だった。<br>
+      <strong>役割の分離</strong>: ドメイン変調 + GCL → B の復元(2.839 → 1.701)/
+      burn-in → <strong>表現の同定</strong>(MCC 0.894 → 0.986、ただし構造は改善せず)/
+      <strong>off_diag + NOTEARS → 構造の復元</strong>(1.523 → 0.397、SHD 3 → 0)/ 非線形観測 → 悪化させない。<br>
+      <strong>外れた予測</strong>: 「B の L1 の非対称(M 1e-3 対 B 1e-8)が M 復元を阻んでいる」と考えたが、
+      対称化しても届かず(1.523)、決め手は <code>tril</code> → <code>off_diag</code> だった。
+      tril は「インデックス順 = 真の因果順序」を仮定するが、学習で得られる潜在変数の順序は任意なので、
+      順序が一致しない seed では真の M を<strong>構造的に表現できない</strong>
+      (2026-07-19 に理論的理由で tril を捨てた判断が 5 seeds で実証された)。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-28 ⑧</div>
+    <div class="tl-title">新しい標準プロトコル候補 — 原論文の真値のまま 5/5 seeds で構造完全復元</div>
+    <p class="small">
+      梯子の最終段 4f は <code>paper_min_delta</code> と <strong>真値の設定 1 点しか違わない</strong>
+      (4f = 原論文の真値、現行 = a8_fixed)。しかも <strong>50k steps(原論文と同じ)で
+      MCC 0.9950 ± 0.0048 / 構造誤差 0.397 ± 0.105 / SHD = 0 が 5/5 seeds</strong> と、現行(0.629 ± 0.474、SHD=0 は 4/5)を上回る。<br>
+      これは論文にとって大きい: <strong>真値を一切変更せず</strong>、<strong>ステップ数も原論文と同じ</strong>、
+      lr / wd / M の L1 も元々同一という条件で、構造を完全復元できる。
+      2026-07-19 の a8_fixed への真値変更が headline から不要になり、<strong>「真値を作り替えた」批判が消える</strong>。
+      差分として残るのは我々の貢献だけになり、梯子がそのまま contribution の分解表になる。<br>
+      <strong>副次的発見</strong>: 同じ真値で 50k → 100k にすると 0.397 → 0.492(標準偏差 0.105 → 0.343)と悪化する。
+      <strong>後期劣化は 1e-3 で完全には消えておらず軽度に残存していた</strong>(2026-07-21 の結論の修正)。<br>
+      差し替え前に、ステップ数の最適点(30k/50k/70k)と新しい seed での再現を確認する。<br>
+      <strong>【2026-07-29 追記】5/5 は seed 44–48 固有だった</strong>。新しい seed 49–53 では 2/5 しか SHD=0 にならず、
+      10 seeds 通算では 7/10。真値を a8_fixed と比べても 10 seeds では<strong>完全に互角</strong>
+      (SHD=0 が 7/10 で一致、失敗 seed が違うだけ)。標準プロトコルの真値は差し替えず、
+      <strong>両方を報告する</strong>(本実験は理論と整合する a8_fixed、頑健性チェックとして原論文の真値)。
+      確定した変更はステップ数 100k → 50k のみ。
+    </p>
+  </div>
+</div>
+</section>
+
+<section>
+<h2 id="d0729">2026-07-29: 比較対象の取り違えが判明 — 先行研究の公式実装との直接比較</h2>
+
+<div class="timeline">
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-29 ①</div>
+    <div class="tl-title">「先行研究のベースライン」が別論文の手法だった</div>
+    <p class="small">
+      それまで比較対象にしていた <code>examples/linear_idol_model.py</code> は <strong>IDOL</strong> の実装で、
+      これは Song が「既存 CRL 手法は Jacobian 計算のコストが高い」ことを示すために引用した
+      <strong>別論文の手法</strong>(原論文 5.1 節「We take IDOL as a representative method」)。
+      本研究が拡張しようとしている Song の手法は公式実装 <code>complete-3.py</code> の
+      <code>LinearTempInstICA</code> で、<strong>モデル構造が別物</strong>
+      (エンコーダが <code>pinv(A)</code> でデコーダと結合、M は <code>tril(diagonal=-1)</code> で正しい)。<br>
+      これにより 2 点を訂正: <strong>(a) 「実装の 3 つの縮退」は IDOL 固有</strong>で先行研究一般の話ではない
+      (とくに自己ループによる自明解 M=I は IDOL の <code>diagonal=1</code> に起因し、Song は持たない)。
+      <strong>(b) 梯子の段1 は「原論文の設定の再現」ではなく</strong>「我々のモデルを原論文のデータ生成過程で
+      回した条件」で、失敗の説明「辞書アンカーが無いから」も誤りだった(実際はモデル構造の違い)。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-29 ②</div>
+    <div class="tl-title">公式実装をそのまま動かし、原論文が出していない数値を作った</div>
+    <p class="small">
+      公式実装を <code>reference/complete_3_song.py</code> にベンダリング(改変しない)。
+      同ファイルはトップレベルに学習ループを持つため、<strong>AST でクラス定義だけを取り出して実行</strong>する
+      ラッパー <code>baseline_song.py</code> を作った。損失・最適化も原実装どおりで、
+      データだけ本リポジトリの生成器を使う(両手法に完全に同一のデータを見せるため)。<br>
+      <strong>Song の手法 × Song のプロトコル(10 seeds): MCC 0.9914 ± 0.0051 だが構造復元は SHD 中央値 2.0 / DoD 0/10</strong>。
+      Figure 3 は「precisely recovered」と読めるが、定量すると 2 エッジ以上を取り違えている。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-29 ③</div>
+    <div class="tl-title">交絡のない直接比較 — 優位は本物だが、非線形性由来ではない</div>
+    <p class="small">
+      共通データで <code>nonlinear_scale</code> だけを動かし、両手法を 10 seeds で重ね描き。
+      <strong>本手法が全水準で構造復元に優る</strong>(SHD 1.0–2.4 対 2.5–3.7)。<br>
+      ただし<strong>差は nl=0.0(完全な線形観測)の時点で既についており</strong>(1.20 対 2.50)、
+      非線形性を上げても広がらない。<strong>非線形性は両手法を同程度に劣化させる</strong>
+      (MCC は Song 0.995→0.930、本手法 0.995→0.943 で並行)。
+      → 「非線形観測下で線形手法が壊れる」の否定は<strong>これで 3 度目</strong>。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-29 ④</div>
+    <div class="tl-title">2×2 で仮定のトレードオフが対称に出た</div>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th></th><th>Song データ(補助変数なし)</th><th>我々のデータ(補助変数あり)</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Song の手法</strong></td><td class="num">MCC 0.9914 / SHD 2.0</td><td class="num">MCC 0.9951 / SHD 2.0</td></tr>
+        <tr><td><strong>GCL-SAE</strong></td>
+            <td class="num"><strong>MCC 0.8650 ± 0.0053</strong> / SHD 2.5<br><span class="small muted">MCC ≥ 0.9 が 0/10</span></td>
+            <td class="num">MCC 0.9934 / <strong>SHD 0.0</strong></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="small">
+      我々の手法は Song データ上で MCC 0.8650(標準偏差 ± 0.0053 = 確定的な失敗)。
+      <strong>【2026-07-31 訂正】</strong>当初これを「補助変数が無いと表現すら同定できない」と解釈したが誤りで、
+      MCC を落としていたのは <code>length=1</code>(h₀ の分散不足)。補助変数が効くのは構造復元。
+      一方 Song の手法は<strong>どちらのデータでも動く</strong>。差がつくのは構造復元だけで、
+      Song はどちらでも SHD 中央値 2.0 で頭打ち、我々は自分の設定でのみ 0.0 に到達する。<br>
+      → 支持される主張は「非線形性で線形手法が壊れる」ではなく
+      <strong>「補助変数を仮定できる場合に限り、構造の分解まで正確に同定できる」</strong>。
+      両手法は<strong>どちらが優れているかではなく、どの仮定に立つかで棲み分ける</strong>。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-29 ⑤</div>
+    <div class="tl-title">方針決定 — 看板は「非線形拡張」に置く</div>
+    <p class="small">
+      理論(非線形微分同相下での同定可能性、仮定 A1–A8)を看板として主張する。
+      ただし<strong>現行ベンチマークではそれを実験的に支持できていない</strong>ことは記録しておく:
+      tanh 摂動は nl=4.0 でも 1−R² = 6.4% で、線形写像 + 座標ごとの単調な歪みの域を出ない。<br>
+      残る手段は<strong>可逆ランダム MLP 混合</strong>(<code>x = W₂·LeakyReLU(W₁h)</code>、非線形 ICA 系の標準)。
+      座標をまたいだ非線形な絡み合いが生じるため質的に異なる検証になる。
+    </p>
+  </div>
+</div>
+</section>
+
+<section>
+<h2 id="d0731">2026-07-31: 可逆 MLP 混合で L1 への回答が取れた</h2>
+
+<div class="timeline">
+  <div class="tl-item">
+    <div class="tl-date">2026-07-31 ①</div>
+    <div class="tl-title">2×2 の根拠を訂正 — MCC を落としていたのは補助変数ではなく burn-in</div>
+    <p class="small">
+      2×2 の「データ軸」が<strong>4 つ同時に動いていた</strong>ことに気づき(真値 / length /
+      nonlinear_scale / ドメイン変調)、Song データに <strong>burn-in だけ</strong>を足した条件を回した。
+      結果、<strong>変調なしのまま MCC 0.8650 → 0.9870</strong>(10/10 が 0.9 以上)。
+      表現の同定を回復させたのは <code>length=1</code> の解消であって補助変数ではなかった
+      (h₀ ~ U(0,1) の分散不足 = 2026-07-19 の診断1 で特定済みの既知問題)。<br>
+      補助変数が効くのは<strong>構造復元</strong>で、②→③ で MCC はほぼ変わらないのに SHD 中央値が 4.0 → 0.0 になる。
+      2×2 の結論は保たれ、根拠が「表現すら同定できない」→
+      <strong>「表現は同定できるが構造の分解ができない」</strong>に変わる(理論の Theorem 1 / Corollary 1 の
+      関係とも整合)。<strong>軸が本当に 1 変数かを config 差分で確認する</strong>という教訓。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-07-31 ②</div>
+    <div class="tl-title">可逆 MLP 混合 — 「非線形観測下で線形手法が壊れる」が 4 度目でついに成立</div>
+    <p class="small">
+      先行研究の Limitation <strong>L1</strong>(線形近似では非線形相互作用を捉えきれない、著者自身が
+      future work に指名)に答えるには<strong>座標をまたいだ相互作用</strong>が要る、という診断に基づき
+      <code>x = A2·LeakyReLU(A h; slope)</code>(非線形 ICA 系の標準)を実装。
+      A・A2 は直交行列で LeakyReLU は単調なので可逆(往復誤差 1e-6 台)。
+      <strong>slope=1.0 で恒等写像 = 厳密な線形</strong>となり、同じ混合族の中に対照条件を持てる。<br>
+      結果(6 水準 × 10 seeds): <strong>動作範囲(MCC ≥ 0.9 を 9/10 以上)は Song が 1−R² ≈ 10.5%、
+      本手法が ≈ 42.7% と約 4 倍</strong>。分離が最大なのは 28.07%(本手法 10/10 対 Song 2/10)。
+      本手法の限界も 62.39% で確定(MCC 0.7392 / 1 in 10)。
+      <strong>看板「非線形拡張」の実験的裏付けが成立した</strong>。<br>
+      <strong>3 度否定された理由も判明</strong>: tanh 摂動は 1−R² が 6.4% までしか届かず、
+      分離が始まる水準(10〜28%)に到達していなかった。効いていたのは混合の「強度」ではなく
+      <strong>「質」(座標をまたぐか)</strong>だった。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-07-31 ③</div>
+    <div class="tl-title">評価の符号不定性を是正</div>
+    <p class="small">
+      <code>B_err</code>/<code>M_err</code> は <code>|推定値|</code> を成分ごとに比較していたが、
+      同定が許す符号の変化は「i 番目を反転したら M の第 i 行と第 i 列がまとめて反転する」という
+      <strong>連動したもの</strong>だけ。成分ごとの絶対値はこれを無視して<strong>どんな符号パターンでも
+      満点にしていた</strong>。符号ベクトルを全探索する <code>align_signs</code> を追加し、
+      単体テストで「一貫しない符号を従来評価は見逃すが新評価は 0.4 として検出する」ことを確認。
+      真値が全て非負なのでこれまでの結論は変わらないが、論文の数値は厳密な定義のものにする。
+    </p>
+  </div>
+</div>
+</section>
+
+<section>
+<h2 id="d0802">2026-08-02: L1 への回答が完成し、A8 の必要性も実証</h2>
+
+<div class="timeline">
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-08-02 ①</div>
+    <div class="tl-title">計算量スケーリング — 非線形化の代償を払っていないことを実測</div>
+    <p class="small">
+      L1 の原文は「bounded nonlinearity を<strong>計算可能性を保ったまま</strong>導入する」であり、
+      <strong>計算量の維持が条件に含まれている</strong>と気づいた。Song が線形化を選んだ理由そのものが
+      「既存の非線形 CRL は Jacobian 計算がボトルネックで高次元に載らない」なので、
+      非線形にしたと言うだけでは「結局スケールしないのでは」に答えられない。<br>
+      次元 d ∈ {4…256} で 1 ステップの時間とメモリを実測(<code>measure_cost.py</code>、条件ごとに子プロセス、
+      他ジョブを止めた状態)。結果、<strong>Song との時間差は d=256 で 2.27 倍、しかも次元とともに縮む</strong>
+      (d=4 では 11 倍)。一方 <strong>Jacobian の計算だけで本手法の学習ステップ全体の 15.6 倍のメモリ</strong>
+      (2588 MB 対 166 MB)を要し、増え方も d² に近い。
+      <strong>Song が線形化で得た利点を、非線形化しながら保っている</strong>と言える。
+      これで L1 への回答が完成した。<br>
+      <strong>※ 2026-08-04 に測り直し。</strong>ここでの Jacobian 参照線は実装が不公平で、
+      「メモリ 15.6 倍」は過大値だった(公平版では 6.08 倍)。下の 2026-08-04 ⑦ を参照。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-08-02 ②</div>
+    <div class="tl-title">A8 の必要性を実証 — 以前の「主張しない」は実験設計の誤りだった</div>
+    <p class="small">
+      2026-07-27 に「2×2 で A8 の主効果も交互作用も無いので実証的必要性は主張しない」と結論していたが、
+      <strong>この実験設計自体が間違っていた</strong>。同定可能性は損失の大域最適解の話であって
+      SGD の着地点とは別問題で、A8 が破れていても初期化のバイアスで真の解に落ちうる。<br>
+      設計を変え、<strong>競合解を全列挙して目的関数の値を直接比べた</strong>(<code>test_a8_competitor.py</code>)。
+      部分縮約 W = (I−M_sub)⁻¹ は潜在変数の座標変換に対応し、eps' = D·eps は成分ごとのスケール変更なので
+      <strong>独立性もドメイン変調も保たれる</strong> ── つまり GCL 項と KL 項は競合を排除できず、
+      効くのはスパース性と非巡回性だけ。<br>
+      結果、原論文の真値では <strong>L0 も L1 も巡回性も真値と区別がつかない競合が存在</strong>
+      (L1 差 −5.96e−08、観測分布の再現誤差 1.78e−15、eps' の非対角相関 0.0102)。
+      <strong>目的関数のどの項もこれを排除できない = (M,B) の分解は原理的に非同定</strong>。
+      一方 a8_fixed では m=3/5/8 の全 145 競合が厳密に排除される。<br>
+      副産物として、<strong>A8 は理論上 ‖·‖₀ だが実装の罰則は L1</strong> という見落としていた穴も確認でき、
+      少なくともこの競合クラスでは L1 が L0 の代理として機能していた。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-08-02 ③</div>
+    <div class="tl-title">スケール × 非線形性 — 主張を弱める必要があると分かった</div>
+    <p class="small">
+      「動作範囲 4 倍」が h_dim=3 のみの結果だったので h_dim=8 で追試(3 水準 × 両手法 × 10 seeds = 60 runs)。
+      前提として <code>num_domains=12</code> は SV 条件の必要数 9 を満たしており、
+      <strong>h_dim=8 の弱さは設定ミスではなく本物</strong>と確認。<br>
+      <strong>同じ slope でも h_dim が違えば非線形度が変わる</strong>(slope=0.3 は m=3 で 28.07%、m=8 で 20.93%)
+      ため、1−R² を m=3 の水準に揃えるよう slope を二分法で逆算してから回した。<br>
+      結果は<strong>非対称</strong>だった。強い非線形(28%)では差が拡大(平均 MCC <strong>0.88 対 0.63</strong>、
+      seed 数 6/10 対 <strong>0/10</strong>)一方、<strong>線形条件では h_dim=8 で Song が上回る</strong>
+      (0.9896 / 10-of-10 対 0.9258 / 6-of-10)。また MCC ≥ 0.9 を 9/10 以上という基準では
+      <strong>両手法とも上限が 10.5% 付近で並ぶ</strong>ため、
+      論文では「次元によらず 4 倍」ではなく<strong>「h_dim=3 で 4 倍、高次元では seed 依存性が動作範囲を律速する」</strong>と書く。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-08-02 ④</div>
+    <div class="tl-title">U 字が確定 — 適度な非線形性は同定を助ける</div>
+    <p class="small">
+      構造誤差が非線形度に対して U 字を描くことは h_dim=3 で見えていたが、線形端の標準偏差が
+      ±0.534 と大きく<strong>ノイズと区別できなかった</strong>ため保留していた。
+      h_dim=8 では同じ U 字が <strong>MCC 0.9258 → 0.9700、成功 6/10 → 9/10、SHD 14.5 → 6.0</strong> と
+      全指標が揃って改善する形で再現し、<strong>実在の現象と確定</strong>。
+      機序は未確認だが、線形混合では座標の回転自由度が残りやすく非線形性がそれを潰す、という解釈が自然
+      (非線形 ICA で知られる現象と整合)。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-08-02 ⑤</div>
+    <div class="tl-title">seed 選別は不可 — 空振り。seed 依存性は limitation として残る</div>
+    <p class="small">
+      「失敗 run の学習損失が高いなら真値なしで選別でき、失敗モードが実質的に消える」という筋で
+      既存の 48 条件 / 310 ラン を解析した(追加学習ゼロ)。
+      損失・再構成損失・GCL 損失・残差の独立性の 4 つを候補にしたが、
+      <strong>20% の run を捨てて成功率が 84.3% → 85.7% にしかならない</strong>。
+      相関の向きは 4 つとも正しいが弱すぎる(vs MCC で −0.07〜−0.37)。<br>
+      失敗 seed は「損失が明らかに高い悪い解」ではなく、
+      <strong>損失がほぼ同じで表現だけがずれた解</strong>に落ちているということになる。
+      ②で見た「L1 差が 1e-8 のオーダーで同点」という構図と地続きの現象と考えられる。
+      <strong>seed 依存性を潰す手段は誤ラベル率の機序解明だけ</strong>になったので、そちらの優先度が上がった。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-08-02 ⑥</div>
+    <div class="tl-title">構造復元でも全水準で優位 — ただしハイパラの交絡に気づいた</div>
+    <p class="small">
+      主図に SHD パネルを足す過程で、ベースラインの構造指標も同じ置換合わせで出せることに気づき比較した。
+      <strong>h_dim=3 の全 6 水準で本手法の SHD 中央値が小さい</strong>(線形条件でも 2.0 対 4.0)。<br>
+      ただし<strong>本手法の B_sparsity は 1e-3、Song は公式既定の 1e-8 で桁が 5 つ違う</strong>。
+      スパース性が構造復元に決定的なことは自分たちで確かめているので、
+      <strong>この差はハイパラ由来かもしれない</strong>。Song 側を 1e-3 に揃えた公平性チェックを実行中。
+      MCC の主張は公式既定をそのまま使う標準的な作法なので影響しない。
+    </p>
+  </div>
+</div>
+</section>
+
+<section>
+<h2 id="d0804">2026-08-04: 負例サンプリングの決着 — v4 の「修正」は理論的に逆だった</h2>
+
+<div class="timeline">
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-08-04</div>
+    <div class="tl-title">誤ラベル率のハイパラ化から、負例分布そのものの誤りに行き着いた</div>
+    <p class="small">
+      v4 の「同ドメイン除外」は ablation で<strong>外した方が良い</strong>と分かっていたが機序が未確定だった。
+      誤ラベル率を <code>gcl_mislabel_rate</code> として明示的なノブにし、6 水準 × 10 seeds で振った。<br>
+      <strong>予測は外れた</strong>。「除外あり(0%)が最良」にはならず、点推定では素の randperm が一貫して最良。
+      さらに<strong>同じ誤ラベル率 12.5% で結果が正反対</strong>(randperm 0.524 / 8-of-10 に対し、
+      除外後に 12.5% 混入は 0.776 / 6-of-10)になり、誤ラベル率は機序ではないと判明した。<br>
+      負例分布を直接測ったところ(<code>test_negative_sampling.py</code>)、
+      <strong>除外サンプラーは積分布 p(ε)p(u) から解析的に log(K/(K−1)) だけずれる</strong>
+      (実測が理論値と一致)。GCL の BCE 最適 logit が log[p(ε|u)/p(ε)] であるためには
+      負例の u が ε と独立に周辺分布から引かれている必要があり、<strong>randperm で偶然生じる
+      同ドメインペア(率 1/K)は誤りではなく積分布が要求するもの</strong>だった。
+      v4 の修正はそれを誤ラベルとみなした概念的な誤りで、K=2 で最もずれる(0.69 nats)のに
+      まさにその条件を根拠に導入されていた。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-08-04 ②</div>
+    <div class="tl-title">ただし性能差は検出できない — 主張は理論に留める</div>
+    <p class="small">
+      50k で揃えた直接比較(各 10 seeds)は <strong>Mann-Whitney p=0.73</strong>、分散差も p=0.19 で
+      有意でない。<strong>有意にするには片群 75 seeds 必要</strong>(Cohen's d = 0.459)。
+      誤ラベル率スイープは 60 runs で MCC のみ有意に悪化(ρ=−0.272、p=0.035)だが
+      絶対値は 0.9934 → 0.9725 と小さく、SHD には効かない。gcl_loss は強く単調(ρ=0.663)なので
+      判別課題が難しくなるところまでは確実だが、同定性能への伝播が弱い。<br>
+      <strong>結論: 除外は正しさの理由で外し、性能上の利益は主張しない</strong>。
+      期待していた「seed 依存性が消える」には至らず、<strong>seed 依存性は limitation として確定</strong>
+      (逃げ道だった損失による選別も 2026-08-02 に閉じている)。
+      <code>synthetic/CLAUDE.md</code> の「自己参照除外が必須」という記述も訂正した。
+    </p>
+  </div>
+</div>
+</section>
+
+<section>
+<h2 id="d0804b">2026-08-04(続き): 過完備度が高次元での劣化の原因と判明</h2>
+
+<div class="timeline">
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-08-04 ③</div>
+    <div class="tl-title">limitation が 1 つ消えた — 高次元で負けるのは過完備度の設定が原因</div>
+    <p class="small">
+      「高次元の線形条件で先行手法に負ける」(h_dim=8 で Song 0.9896 / 10-of-10 対 本手法 0.9258 / 6-of-10)を
+      切り分けた。<code>z_dim</code> の 1 点だけを変え、topk は h_dim のまま固定して
+      z_dim/h_dim = 4 → 2 → 1 を各 10 seeds。<br>
+      <strong>全指標が単調に改善し、傾向検定も全指標で有意</strong>
+      (MCC ρ=−0.415 / p=0.023、B+M ρ=+0.566 / p=0.001、SHD ρ=+0.465 / p=0.010)。
+      比 1 では <strong>MCC が Song と同等</strong>(0.9901 対 0.9896、p=0.850、ともに 10/10)、
+      <strong>構造復元は有意に上回る</strong>(B+M p=0.0002、SHD p=0.0098)。
+      <strong>手法固有の弱点ではなく設定の問題</strong>だった。
+      <strong>Phase B の DoD にありながら 0 runs だった「z_dim/h_dim 比」もこれで埋まった</strong>。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-08-04 ④</div>
+    <div class="tl-title">交絡を分離 — 効いていたのは過完備度で、TopK ではなかった</div>
+    <p class="small">
+      <strong>比 1 では TopK スパース化が無効になる</strong>(topk = z_dim = h_dim で素通し)ため、
+      「過完備でない」と「TopK なし」が同時に動いていた。一度は
+      「SAE 機構が合成データでは寄与していない」と読めて看板が揺らいだが、
+      <strong>比 2(TopK は有効)を挟んで分離</strong>したところ、
+      h_dim=3 で過完備度のステップ(0.646 → 0.544、p=0.064)の方が
+      TopK のステップ(0.544 → 0.495、p=0.791)より大きかった。<br>
+      <strong>主因は過完備度、TopK の有無は副次的</strong>。TopK は単義的特徴を得るための機構なので
+      同定性能に効かないこと自体は矛盾しない。
+      過完備は<strong>実データ(h_dim 未知・x_dim ≫ h_dim)のための機構</strong>で、
+      合成データで不要なのは当然 ── という整理で看板は守れる。
+      ただし<strong>それを示すのは Phase C の仕事</strong>で、
+      現状の合成データ実験だけでは過完備 SAE を使う理由を実証できていない。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-08-04 ⑥</div>
+    <div class="tl-title">スケール実験を現行の標準プロトコルで作り直し</div>
+    <p class="small">
+      既存のスケール実験は <strong>100k × 5 seeds</strong> で、その後に確定した標準
+      (ステップ数 50k・seed ≥ 10)を 2 つとも満たしていなかった。100k は劣化する側の設定なので
+      スケールの弱さを過大に見せている可能性があり、h_dim 3 / 5 / 8 を 50k × 10 seeds で揃え直した。<br>
+      <strong>結果はほぼ同値</strong>(h_dim=5 で B+M 1.516 → 1.639、p=0.953。h_dim=8 で 2.698 → 3.057、p=0.594)。
+      <strong>懸念は否定され</strong>、旧版の結論はそのまま保たれた。<br>
+      新しく分かったこと 2 点: <strong>劣化は 3 → 5 の段差が最大</strong>で
+      <strong>SHD=0(完全復元)は h_dim=5 の時点で 0/10</strong> になる(「h_dim=8 で急に崩れる」ではない)。
+      そして <strong>seed 依存性は次元で単調に増えない</strong> ── h_dim=5 が 9/10 で h_dim=8 が 10/10 と逆転し、
+      MCC の標準偏差も h_dim=8 の方が小さい。つまり MLP 混合の h_dim=8 で 6/10 に落ちたのは
+      <strong>非線形性との交互作用</strong>であって、スケール単独の問題ではなかった。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-08-04 ⑤</div>
+    <div class="tl-title">負例サンプラーの切り替えは不採用 / 符号整合を全ランに遡及</div>
+    <p class="small">
+      理論的に正しい randperm で主張が乗っている 2 水準を回し直したところ、
+      <strong>動作範囲の上限が 42.7% → 28.1% に縮み</strong>(「約 4 倍」→「約 2.7 倍」)、
+      28.07% では構造復元も有意に悪化(SHD=0 が 6/10 → 0/10、p=0.012)。
+      tanh 混合では逆だったので<strong>サンプラーの効きは条件依存</strong>で、
+      「randperm が一貫して最良」という前日の読みは条件が狭すぎた。
+      同ドメイン除外は <strong>hard negative mining</strong> に相当し、
+      密度比推定のバイアスより勾配信号の強さが勝っていると解釈する。
+      <strong>現行を維持し、感度を数値で開示する</strong>
+      (看板の「4 倍」がサンプラーに依存するのは弱点として残る)。<br>
+      あわせて符号整合を未適用の 299 ランに遡及適用。<strong>261 が完全一致</strong>、
+      全体平均 1.999 → 2.006(+0.007)で<strong>報告している条件の結論は一つも変わらない</strong>。
+      論文の数値は符号付き評価に統一してよい。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-08-04 ⑥</div>
+    <div class="tl-title">理論文書の更新 — 負例分布の要件と A8 の L0 対 L1 を明文化</div>
+    <p class="small">
+      理論文書が 2026-07-19 で止まっており、その後に確定した 2 件が入っていなかった。
+      <strong>証明が依拠する前提を書き残さないと同じ実装ミスが再発する</strong>ため、
+      <code>定式化.md</code> に §5.3(負例分布の要件)、<code>非線形モデルにおける同定可能性.md</code> に
+      注意3 と付記2 の書き換えを入れた。<br>
+      新しく導けたのは<strong>ずれの正体</strong>。同ドメイン除外の負例分布は
+      p(ε)(1−P(u|ε))/(K−1) なので最適 logit は log[(K−1)P/(1−P)]、積分布なら log(KP) で、
+      <strong>差は P = 1/K でちょうど 0 になる</strong>。両者は事後 P(u|ε) の狭義単調変換どうしなので、
+      <strong>失われるのは依存情報ではなく「指数型分布族の関数形が最適 logit を厳密に表現する」性質だけ</strong>。
+      性能差が検出できなかった実測とも整合する。ただし補正項は ε と u を結合するので
+      α(ε)+β(u) には吸収されず、<strong>理論としては積分布が要求される</strong>という結論は変わらない。<br>
+      A8 については、実装が実際に課している<strong>L1 版</strong>(行スケーリング正規化つき)を定義し、
+      既知の競合クラス 145 件で L0 と一致していることを検証結果として置いた。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-08-04 ⑦</div>
+    <div class="tl-title">計算量をバッチ方向と GPU で測り直し — 参照線の不公平を自分で見つけて訂正</div>
+    <p class="small">
+      08-02 の測定には穴が 2 つあった。<strong>(a) CPU・固定バッチしか測っておらず</strong>、
+      Song が GPU の図を出している以上そのままでは土俵が違う。
+      <strong>(b) Jacobian 参照線の実装が不公平だった</strong> ──
+      <code>torch.autograd.functional.jacobian</code> をバッチ全体に適用してサンプル間の交差ブロック
+      (恒等的にゼロ)まで確保しており、メモリを本数倍だけ過大に見積もる。しかも
+      <strong>参照線だけ 64 本、ours/song はバッチ 1024</strong> という逆向きの不公平も同時にあり、
+      「メモリ 15.6 倍」は<strong>両者が偶然打ち消し合った数字</strong>だった。<br>
+      <code>vmap(jacrev(·))</code> の per-sample 版に直し、本数を学習と揃えて測り直すと
+      <strong>d=256 で時間 1.75 倍・メモリ 6.08 倍</strong>(時間で交差するのは d=64〜128 の間)。
+      <strong>数値は下がったが順序は変わらず主張は保たれる</strong>。<br>
+      新たに測ったバッチ軸では、バッチ 32 倍で <strong>Jacobian は時間 21.4 倍(ほぼ線形)、本手法は 7.3 倍</strong>。
+      batch=4096 で Jacobian のみのメモリが本手法の学習ステップ全体の 2.26 倍(GPU では 8.18 倍)になり、
+      <strong>Jacobian は次元とバッチの両方に比例する</strong>ことが実測で示せた。
+      GPU(Apple MPS)でも ours/song は 2.13 倍で<strong>結論は変わらない</strong>。
+      ただし<strong>この規模では GPU にしても速くならない</strong>
+      (d=32・batch=128 では MPS が CPU の 4.7 倍遅く、カーネル起動と同期が支配的)。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-08-04 ⑧</div>
+    <div class="tl-title">Phase B クローズ — DoD 判定の次元正規化と再現パッケージの整備</div>
+    <p class="small">
+      DoD 5 項目のうち 4 項目が達成。残る「GCL 寄与の要因切り分け」は、
+      <strong>A8 の必要性を目的関数の側から独立に示せた</strong>ため主張には不要と判断し、
+      未実施のままクローズした(判定表は <code>docs/RESEARCH_PLAN.md</code>)。<br>
+      <strong>DoD の判定基準を改訂</strong>。旧「B_err + M_err ≤ 0.5」は h_dim=3(エッジ 6 本)専用で、
+      誤差もエッジ数もエッジ本数に比例するため次元をまたぐと別の厳しさになっていた。
+      現行は <strong>MCC ≥ 0.9</strong>(次元非依存)と <strong>SHD ÷ 真のエッジ数 ≤ 0.1</strong>
+      (真値 a8_fixed のエッジ数は 2m)を主基準とし、旧閾値はエッジ数でスケールして併記する。<br>
+      あわせて<strong>再現パッケージ</strong>を整備した。論文の主張 1 つにつき 1 エントリの
+      <code>synthetic/experiments.yaml</code>(config・seed・ステップ数・タグ・図表の生成コマンド)を正とし、
+      <code>reproduce.py --list / --verify / --run / --assets</code> で
+      一覧・照合・実行・図表再生成ができる。既存 440 ラン全てがマニフェストの条件と一致することを確認し、
+      主張 → 実験 → 数値の対応表を <code>docs/EXPERIMENTS.md</code> に生成した。
+      図表 14 点(主図・計算量図 2 種・Figure 3 形式の定性図・各集計表・A8 競合解表)は
+      <strong>1 コマンドで全て作り直せる</strong>ことを実行して確認済み。
+    </p>
+  </div>
+</div>
+</section>
+
+<section>
+<h2 id="d0909">2026-09-09: 高次元失敗の再検討 — 「壁」の根拠が崩れ、評価側の説明も否定された</h2>
+<div class="timeline">
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-09-09</div>
+    <div class="tl-title">「表現の質とは別の壁がある」の推論が成立していなかった</div>
+    <p class="small">
+      <strong>課題</strong>: 2026-09-08 に「失敗はエンコーダ側で確定」「TopK と <code>z = Uh</code> は原理的に両立しない」
+      「表現の質を上げる独立な 2 介入がどちらも SHD=0 を 0/10 のままにしたので別の壁がある」と結論した一方、
+      同日の続報で「SHD=0 という評価はミスリード、DoD を見直せ」とも結論しており、
+      <strong>SHD=0 を追うのか降ろすのかが未決のまま</strong>だった。<br>
+      <strong>手順</strong>: 役割の異なる 4 体の研究者エージェント(発想 / 批判 / 実験 / 文献。
+      いずれも読み取り専用ツールのみ)に、互いの意見を見せずに<strong>独立に</strong>同じ議題を検討させた。
+      相互批判ラウンドは実施していないので、以下の一致は<strong>独立到達の一致</strong>。
+      各エージェントが挙げたコード上の事実は記録前に全件を直接確認した。<br>
+      <strong>結果</strong>: 3 体が独立に<strong>連言モデル</strong>へ到達した。SHD=0 は全エッジ同時正解なので
+      <span class="num">P(SHD=0) ≈ p<sup>n</sup></span> で予測でき、h_dim=3 は <span class="num">0.60–0.68</span> 対
+      実測 <span class="num">6/10</span>、h_dim=8 は <span class="num">0.017–0.034</span> 対 <span class="num">0/10</span> と
+      <strong>どの水準でも棄却されない</strong>。h_dim=8 の 10 seeds での SHD=0 期待本数は <span class="num">0.28</span> 本で、
+      0/10 が出る確率は <span class="num">0.70–0.85</span>。hidden 64→128 は成功確率を <strong>40 倍</strong>
+      上げているのに、この指標では両方 0/10 にしか見えない。<br>
+      <strong>言えたこと</strong>: 観測されたのは壁ではなく<strong>検出力ゼロ</strong>。
+      ただし壁が無いことが示されたわけではない(過分散チェックが未実施)。
+      <strong>床効果のある二値指標で介入を評価しない</strong>、が教訓。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-09-09 ②</div>
+    <div class="tl-title">評価が同定の等価類に不変でない — 3 体が独立に同じコード箇所を指摘</div>
+    <p class="small">
+      同定が保証するのは <span class="num">ĥ = D P h</span> までなので
+      <span class="num">M̂[i,j] = (d_j/d_i)·M[i,j]</span> だが、<code>align_signs</code> は
+      <strong>符号のみ補正し大きさ |d_i| を未補正</strong>のまま固定閾値 <span class="num">0.1</span> に渡している。
+      ε の分散を 1 に留める <code>scale</code> 損失も<strong>係数 0.0 で無効</strong>。真の M の非零成分は全て
+      <span class="num">0.2</span> なので、<strong>スケール比が 2 倍ずれた 1 ペアでそのエッジが消える</strong>。
+      ゲージ比の本数は <span class="num">m(m−1)</span> で次元とともに増え、
+      <strong>MCC はスケール不変なのでこのズレが既存指標に映らない</strong>。<br>
+      ただしこの仮説は 2026-07-21 に一度否定されている(比 max/min <span class="num">1.49</span>、
+      補正しても誤差の 14% しか説明できない)。<strong>当時の射程は h_dim=3 かつ連続量 B_err+M_err</strong> で、
+      SHD は 2026-07-26 導入なので閾値判定には適用されていない。
+      → <strong>h_dim=8 でゲージ比を測り直すのが最初の一手</strong>(2 倍未満なら即座に否定できる)。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-09-09 ③</div>
+    <div class="tl-title">機構仮説「TopK と z=Uh は両立しない」は現行実装では成立しない</div>
+    <p class="small">
+      再構成は <code>decode(h)</code> で h からしか復元せず <code>z_sparsity_loss</code> は真値と無関係なので、
+      <strong>ẑ はどの損失とも真の z を突き合わせていない</strong>。要求されているのは ẑ ∈ range(U) ではなく
+      ẑU ≈ h だけで、<code>topk = h_dim</code> なら任意サポートで h は表現可能。
+      さらに <code>topk_sparsify</code> の素通し条件から<strong>比 1 は TopK 撤去条件そのもの</strong>で、
+      それでも h_dim=8 は 0/10。旧スケール実験の h_dim=8(<strong>線形混合</strong>、MCC
+      <span class="num">0.9797</span> / F1 <span class="num">0.774</span>)でも 0/10。
+      <strong>混合が線形でも壁は消えていない</strong>ので、設計選択肢 C(TopK 撤去)は何も買わない公算が高い。<br>
+      文献側では SASA(arXiv:2606.06333)が「要素ごと疎性は部分空間構造とミスマッチ」を
+      <strong>定理付きで既に主張している可能性</strong>があり、新規性の確認が先。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-09-09 ④</div>
+    <div class="tl-title">評価側の説明は 2 つとも否定 — ゲージも閾値も犯人ではなかった</div>
+    <p class="small">
+      <strong>課題</strong>: 上の②を実際に確かめる。<br>
+      <strong>手順</strong>: <code>metrics.fix_gauge</code>(ĥ = D P h の D を座標ごとの標準偏差比から推定して
+      割り戻す)と、真の台を固定した閾値スイープ(<code>compute_shd(..., true_threshold=0)</code>)を実装。
+      合成データで既知のゲージ(比 10)からの復元を機械精度で確認したうえで、
+      h_dim=3 / h_dim=8 の各 10 ラン を <code>eval_from_checkpoint.py</code> で再評価した
+      (<strong>追加学習ゼロ</strong>、学習側は不変、生の値も並べて保存)。<br>
+      <strong>結果</strong>: ゲージ比は <span class="num">1.454</span>(h_dim=3)→
+      <span class="num">1.613</span>(h_dim=8)で<strong>次元とともにほとんど増えず</strong>、
+      2.0 超えは両次元とも <span class="num">1/10</span>。補正しても SHD は改善せず
+      (h_dim=8 は中央値 <span class="num">8 → 9</span>、SHD=0 は 0/10 のまま)。
+      閾値スイープも h_dim=8 では <span class="num">0.05–0.3</span> で
+      <span class="num">7.5–8.5</span> と平坦。<br>
+      <strong>言えたこと</strong>: <strong>どこで切っても直らない = 構造が本当に違う</strong>。
+      「比が m(m−1) 本あるから次元で悪化する」という予測が外れたので、
+      <strong>スケール方向の不定性は次元とともに悪化していない</strong>。
+      既定閾値 0.1 も h_dim=3 では最適点で、選択自体は妥当だった。
+      実装は正しさの問題として残す(<a href="results.html#gauge">数値結果 §21</a>)。<br>
+      <strong>実装上の教訓</strong>: 最初のスイープは真値も同じ閾値で切っていたため、
+      閾値を w_inst 以上に振ると真のエッジが目標から消えて数字が良く見えていた。
+      2026-08-04 の「参照線が不公平だった」と同型で、
+      <strong>比較の片側だけを動かしていないか毎回確認する</strong>。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-09-09 ⑤</div>
+    <div class="tl-title">次元劣化は傾きではなく段差 — h_dim=3 → 5 では品質が落ちていなかった</div>
+    <p class="small">
+      <strong>課題</strong>: 2026-09-06 の「支配的要因は次元」は <strong>SHD ベースの順位相関</strong>で
+      判定していたが、SHD=0 の連言長はエッジ数 2m とともに単調に増えるので、
+      <strong>品質の劣化と要求本数の増加を分離できていなかった</strong>。
+      エッジ単位 F1 に水準間の有意差があるかは一度も検定していなかった。<br>
+      <strong>手順</strong>: 追加学習ゼロ。既存の metrics から seed ごとに SHD の内訳を読み、
+      <code>aggregate.edge_prf</code> で F1 を再構成して Mann-Whitney(片側)で検定。
+      比 4 固定、1−R² 28.09%、各 10 seeds。<br>
+      <strong>結果</strong>: F1 は <span class="num">0.938</span>(h_dim=3)→
+      <span class="num">0.948</span>(h_dim=5)→ <span class="num">0.719</span>(h_dim=8)。
+      <strong>h3 対 h5 は p = 0.3884</strong>(差 −0.011、むしろ微増)、
+      <strong>h5 対 h8 は p = 0.0001</strong>(差 +0.229)。
+      SHD=0 の <span class="num">6/10 → 4/10</span> は連言効果だけで説明できる
+      (<span class="num">0.94<sup>6</sup> = 0.68</span> → <span class="num">0.95<sup>10</sup> = 0.59</span>)。<br>
+      <strong>言えたこと</strong>: <strong>劣化は傾きではなく段差</strong>で、その位置は hidden_dim が
+      不足に転じる点と一致する(h_dim=8 で 64 → 128 にすると F1 <span class="num">0.719 → 0.810</span>)。
+      あわせて <strong>SV 条件の余裕が h_dim=5 と 8 でどちらも 1.33 と同じ</strong>(絶対数では h8 が多い)
+      ことから、<strong>num_domains の交絡は犯人でないと否定でき</strong>、
+      2026-09-06 が「解消できない」としていた未解決事項が追加計算ゼロで閉じた
+      (<a href="results.html#stepnotslope">数値結果 §22</a>)。<br>
+      <strong>書き方の差し替え</strong>: 「次元とともに劣化する」ではなく
+      <strong>「h_dim ≤ 5 では品質を保つ。h_dim=8 で落ちるが、次元そのものの効果とは分離できていない」</strong>。
+      適用条件の記述としてはむしろ強くなる。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-09-09 ⑥</div>
+    <div class="tl-title">先行研究の現物確認 — 差分表の「辞書アンカー」は原典に存在しなかった</div>
+    <p class="small">
+      <strong>課題</strong>: 差分表は中間発表・卒論・10月原稿のすべてで使うのに、Song の仮定も評価指標も
+      <strong>自動要約しか見ておらず一次文献で確認していなかった</strong>。しかもリポジトリ内の記述と
+      要約が食い違っていた。<br>
+      <strong>手順</strong>: <code>docs/papers/先行研究.pdf</code>(38 ページ)を <code>pypdf</code> で全文抽出し、
+      <code>SHD</code> / <code>F1</code> / <code>precision</code> / <code>recall</code> / <code>anchor</code> /
+      <code>triangular</code> を全ページ検索して該当箇所を精読。SASA (arXiv:2606.06333) は abs を取得。<br>
+      <strong>結果</strong>: (1) <strong>Song は SHD も F1 も報告していない</strong>
+      ── 全 38 ページでヒットゼロ、Appendix A.3.2 に「MCC as the primary evaluation metric」、
+      構造復元は Figure 3 の行列可視化のみ。<strong>本研究は先行研究より厳しい報告をしている</strong>ことになる。
+      (2) <strong><code>anchor</code> の出現はゼロ</strong>。実際は A5(M の列サポートの一意性)+ 疎性制約 +
+      M の厳密下三角化で、すべて潜在側の構造条件。
+      (3) SASA の定理は強い形(内在次元 d の特徴に単一方向デコーダを使うとアトム数が d について指数、
+      feature splitting は目的関数が積極的に選ぶ)だが、<strong>部分空間の意味が別物</strong>
+      (概念ごと 対 大域的な m 次元因果座標)なので<strong>先取りはされていない</strong>。<br>
+      <strong>言えたこと</strong>: 差分表 4 ファイル 11 箇所の修正が必要。付記1 末尾の
+      「A8 型の仮定は非線形拡張の固有の代償であり、これは本研究の理論的知見の一つ」は<strong>撤回</strong>。
+      ただし差分は残り、<strong>言い直すと強くなる</strong>(Song は tril を強制するが本研究は課さない、など)。
+      <strong>【要検証】</strong>Song の Corollary 1 の証明(付録に完全版は無い)の要となる一手が、
+      A5 を満たす付記1 の反例で成立していないように読める ── 数値の裏を取るまで原稿には書かない。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-09-09 ⑦</div>
+    <div class="tl-title">方針決定 — 主指標を F1 主体へ、SAE を本物にする</div>
+    <p class="small">
+      <strong>(1) 構造復元の主指標を F1 主体に移す。</strong>SHD 中央値と F1 を主指標、SHD=0 達成率は
+      併記して隠さない。Song との比較には閾値非依存の AUPRC も併用。適用条件は
+      「h_dim ≤ 5 では完全復元、h_dim=8 では部分復元だが従来手法を上回る」と書く。
+      <strong>指標変更の根拠は連言長の分析(指標の数学的性質)であって結果ではない</strong>ので、
+      goalpost moving には当たらない。Song が MCC しか出していない以上、SHD 中央値 + F1 を出すだけで
+      既に先行研究より厳しい。<br>
+      <strong>(2)「SAE」を本物にする。</strong>デコーダを z 側に付け替え(x̂ = Dec(ẑ))、U を学習対象にする
+      (現状は真値を <code>register_buffer</code> で固定)。<strong>含意</strong>: (a) 再構成損失が初めて ẑ 全体を
+      拘束するので <strong>ẑ が真の z の推定量になり、現行実装では成立しないと判定された機構仮説が
+      検証可能な形で復活する</strong>、(b) U が既知でなくなるので<strong>証明の土台(固定 m 次元平面)の
+      見直しが要る</strong>(ただし U の回転自由度は既存の一般化置換の不定性に吸収されうる)、
+      (c) 実装変更後は全実験の引き直しになり <strong>10月原稿には間に合わない公算が高い</strong>
+      ── 10月は現行アーキテクチャ、新設計は卒論本体、という切り分けを推奨。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-09-09 ⑧</div>
+    <div class="tl-title">次に回すもの — 段差の位置を挟み込む</div>
+    <p class="small">
+      計算資源は律速ではない(実測で h8 × 10 seeds が約 45 分、h5 が約 25 分。
+      この規模では MPS より CPU 多並列が速い)。律速は実装と解析の人時なので、
+      人時を優先順に配る。⑤ で劣化が<strong>段差</strong>だと分かったので、その位置を挟み込むのが最優先:
+      ① <strong>h_dim=6, 7 を hidden_dim=64 固定で埋める</strong>(比 4、nl28、各 10 seeds)。
+      h_dim=5 が約 25 分なので<strong>2 水準で 1 時間程度</strong>。段差か傾きかが決まり、
+      段差ならその位置が犯人を名指しする、
+      ② <strong>topk を h_dim から独立に振る</strong>(h_dim=8 で 8/12/16/24)。
+      <code>topk = h_dim</code> は Uᵀ を k 座標に制限した写像が R<sup>m</sup> を張る臨界値で余裕ゼロ、
+      ③ <strong>hidden_dim を h_dim ごとに最適化</strong>して 3 水準を引き直し、容量の寄与を除いた
+      「純粋な次元の効果」を出す、
+      ④ seed ごとに p を出して連言モデルと照合し<strong>過分散をチェック</strong>(追加学習ゼロ)。<br>
+      <strong>取り下げたもの</strong>: <code>num_domains</code> 12 → 24(⑤ で SV 余裕が犯人でないと判明)、
+      学習側の <code>scale_loss</code> 有効化(④ でゲージ比が 2.0 未満と判明したので評価は動かない)。<br>
+      並行してコストゼロの確認 2 件: <code>docs/papers/先行研究.pdf</code> の現物で Song の合成実験に
+      SHD / F1 があるか(<strong>HTML 要約が「辞書アンカー仮定なし」と出ており、リポジトリの
+      <code>定式化.md</code> §9 の記述と食い違う</strong>)、および SASA の定理の強さ。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-09-11</div>
+    <div class="tl-title">実応用の方針決定 — 共起と因果の分離を主軸に</div>
+    <p class="small">
+      <strong>課題</strong>: Phase C の DoD「Linear IDOL 比の優位性」は、(a) 実データに真値が無く
+      「優位性」が未定義、(b) IDOL は付録扱いと 2026-07-29 に確定済み、の 2 点で
+      2026-11-30 の撤退判断に使えない。加えて指導教員から
+      「真値が分からない前提でも、分析することで(人為的な解釈であっても)分かることを示したい。
+      PCA における解釈と同じスタンスで」というコメントが出た。<br>
+      <strong>確定したこと</strong>: <strong>Song の Table 3 は定量的検証ではない</strong> ──
+      SAE 特徴間の推定エッジに max-activating トークンで<strong>事後的に人間が名前を付けた</strong>もので、
+      介入では確かめていない。「因果」も計算グラフ上のものではなく、推定された潜在変数に当てはめた
+      構造モデル内の因果(A1〜A8 の下)。つまり<strong>推定構造が人間の言語直観と整合するという
+      顔の妥当性(face validity)の提示</strong>で、教員のコメントはこの水準を指していると読める。<br>
+      <strong>方針</strong>: 実応用の主軸を<strong>「共起では見えるが直接の影響ではないペアを落とせる」</strong>に置く。
+      SAE 特徴の共起は (a) 直接の影響 (b) モデル内の共通原因(交絡) (c) 時間遅れの持ち越し を区別しないが、
+      M はこれを分離するので「共起では上位だが M ではエッジが消えるペア = 交絡」と名指しできる。
+      実利は<strong>「介入しても動かないペアを、介入する前に見分けられる」</strong>(ステアリングの空振り削減)で、
+      実際にステアリングすれば反証できる。<strong>射程の限界は因果的十分性</strong> ──
+      共通原因が m 次元の中にある場合しか分離できない。<br>
+      この主軸を採ったのは、<strong>貢献が「非線形拡張した」という手法の話から独立に立つ</strong>ため。
+      ただし Song も同じ M を推定しているので差分は「使い方の新規性」であり、
+      <strong>「本手法にしかできない」ではなく「まだ誰もやっていない」</strong>。
+      新規性の強さが文献状況に依存するので、
+      <strong>「SAE 特徴の共起分析の現状」「Song が共起と突き合わせているか」の裏取りが最優先</strong>。<br>
+      <strong>訂正 2 件</strong>: (1)「PCA は回転不定性で座標系が恣意的」は誤り ──
+      固有値が縮退していない限り PCA の座標系は一意で split / seed にも安定なので、
+      <strong>座標系の再現性で PCA に勝つのは負け筋</strong>。正しい対比は「PCA の基準(分散最大化)は
+      データ生成過程と無関係だが、本手法の基準(非ガウス性 + u によるスケール変調)は生成過程に根ざす」。
+      (2)「観測次元 = m だから PCA-m 射影が必須」も実装上は誤り ──
+      <code>synthetic/gcl_sae/model.py:47-55</code> は <code>x_dim</code> と <code>h_dim</code> が独立で
+      768 次元のまま回る。制約は理論(A1)側だけ。<br>
+      <strong>短期の含意</strong>: 当初「共起行列は SAE 特徴から作れ、M は既存の Linear IDOL のランが
+      既に出しているので、提案手法が動く前でも実例が出せる」と考えたが、
+      <strong>【2026-09-28 撤回】IDOL は本研究と無関係</strong>(2026-07-29 に確定したとおり、Song が
+      計算コスト比較で引用した別論文の手法。提案手法でも先行研究の代表でもない)。
+      その M を実例に使えば、付録扱いにした取り違えを実データ側で再導入することになる。
+      <strong>共起 vs M の実例は提案手法自身の M で出す</strong> ──
+      2026-09-28 に実データで学習が回ることを確認済みなので、この道は開いている。
+    </p>
+  </div>
+
+</div>
+</section>
+
+<section>
+<h2 id="d0912">2026-09-12: 段差の位置を h_dim = 5–6 に確定</h2>
+<div class="timeline">
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-09-12</div>
+    <div class="tl-title">h_dim = 6, 7 を埋めて段差を挟み込んだ — 犯人候補が 2 つ消えた</div>
+    <p class="small">
+      <strong>課題</strong>: 2026-09-09 に「劣化は傾きではなく段差」と判明したが、
+      <strong>h_dim=5 と 8 の間が空いており位置が分からなかった</strong>。位置が決まらないと
+      「そこで何が変わったか」を問えない。あわせて「SV 条件の余裕は犯人ではない」は
+      h_dim=5 と 8 が同じ余裕 1.33 という<strong>次元をまたいだ推論</strong>で、同一次元の対照が無かった。<br>
+      <strong>手順</strong>: 新規 config 3 本(h6 / h7 / h7 の num_domains 対照)を追加し、
+      <code>run_step_location.sh</code> で 50k steps × seeds 44–53 × 3 条件 = 30 runs。
+      <strong><code>hidden_dim</code> は 3 条件とも 64 のまま</strong>(h_dim=3/5/8 と揃え、容量の寄与を分離)。
+      <code>mlp_slope</code> は既存 3 水準と同じ手続きで逆算し、<strong>既知値 0.3 / 0.2732 / 0.224 を
+      0.3000 / 0.2733 / 0.2242 と再現して手続きを検算</strong>してから使った。<br>
+      <strong>結果</strong>: F1 は <span class="num">0.938</span>(h3)→ <span class="num">0.948</span>(h5)→
+      <span class="num">0.738</span>(h6)→ <span class="num">0.793</span>(h7)→
+      <span class="num">0.719</span>(h8)。<strong>h5 → h6 だけが有意</strong>
+      (<span class="num">p = 0.0003</span>、差 +0.211)で、h3→h5 は <span class="num">p = 0.3884</span>、
+      h6→h7 は <span class="num">p = 0.8640</span>。<strong>MCC も同じ位置で段差</strong>
+      (<span class="num">0.9650 → 0.9182</span>)。
+      <code>num_domains</code> 対照(h_dim=7 固定、対応のある 10 seeds)は F1 で
+      <strong><span class="num">p = 0.6523</span> = 差なし</strong>。<br>
+      <strong>言えたこと</strong>: <strong>h_dim ≤ 5 と h_dim ≥ 6 の 2 つの平坦域</strong>に分かれ、
+      h6 / h7 / h8 の間には順序すらない。決定的なのは
+      <strong>段差をまたいで <code>num_domains</code>(8)も <code>hidden_dim</code>(64)も
+      変わっていない</strong>こと —— <strong>この 2 つは段差の原因ではありえない</strong>。
+      容量説には不利な材料もある(潜在 1 次元あたりの容量は 21 → 13 → 10.7 → 9.1 → 8 と
+      滑らかに減るのに F1 は段差になる)。残る候補は <strong><code>topk</code> = h_dim の臨界性</strong>と
+      エッジ数(<a href="results.html#steploc">数値結果 §23</a>)。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-09-12 ②</div>
+    <div class="tl-title">自己訂正 — 途中経過に検定をかけて報告した</div>
+    <p class="small">
+      <code>num_domains</code> 対照が <strong>7 seeds</strong> 揃った時点で Wilcoxon
+      <span class="num">p = 0.0312</span>・6/7 が同方向だったため、
+      「<code>num_domains</code> を増やすと悪化する、予想と逆」と一度報告した。
+      <strong>10 seeds では消えた</strong>(<span class="num">p = 0.6523</span>)。
+      残り 3 seeds のうち s52・s53 で符号が逆転している。<br>
+      <strong>途中経過に検定をかけて報告してはいけない</strong>(逐次解析の多重性)。
+      10 seeds を標準にしているのはまさにこのためで、揃うまで判定を出さない。
+      この研究で繰り返し出ている「単独 seed / 少数 seed で対策を確定しない」
+      (2026-07-22 の sparsity warmup 棄却、2026-08-04 の「5 seeds では失敗 seed を引くかで
+      平均が倍近く変わる」)の実例になった。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-09-12 ③</div>
+    <div class="tl-title">次に回すもの — h6 で 1 つずつ動かす</div>
+    <p class="small">
+      段差が h5/h6 に固定できたので、<strong>h6 で 1 変数ずつ動かせば犯人が出る</strong>:
+      (1) <code>hidden_dim</code> 64 → 128 で 0.95 側に戻るか、
+      (2) <code>topk</code> を h_dim から独立に 6 → 12 → 24。どちらも 10 seeds で約 25 分。<br>
+      <strong>予稿(2026-09-28 締切)への含意</strong>: 適用条件が数値で固まった ——
+      「h_dim ≤ 5 では品質を保つ(F1 0.94–0.95、MCC 0.965 以上、SHD=0 も 4–6/10)。
+      h_dim ≥ 6 では F1 0.72–0.79」。<strong>「次元とともに劣化する」という書き方は使えない</strong>。
+      段差の存在自体が主張になりうる —— 滑らかに効くはずの量では説明できない不連続なので、
+      open question として正直に書ける。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-09-28</div>
+    <div class="tl-title">Phase C — 補助変数 u を実モデルの gcl_loss で直接選んだ</div>
+    <p class="small">
+      <strong>課題</strong>: 09-30 のマイルストーンは「u の設計確定」だが、実データには潜在ノイズの真値が無く、
+      A2–A4(成分ごとのスケール変調 / SV 条件 / 現在時刻のみの変調)を直接確かめられない。
+      加えて <code>examples/</code> の抽出パイプラインが使えない ——
+      ジェネレータがテキストしか返さず <code>pile_set_name</code> が消え、全文書を 1 本に連結するので
+      文書境界も失われ、<code>ctx_len=64</code> で各文書が先頭 64 トークンに切られ、
+      <strong>長さ 21 の窓の約 3 割が文書境界をまたぐ</strong>。<br>
+      <strong>手順</strong>: (1) 文書 ID・ソース・位置を保持する抽出器を新規に書いた
+      (<code>realdata/extract_activations.py</code>)。pythia-160m-deduped / layer 8 /
+      <code>mini_pile.jsonl</code>(= monology/pile-uncopyrighted の先頭 1000 文書)で
+      <strong>997 文書 489,227 トークン × 768 次元</strong>、83 秒。hook 出力と
+      <code>hidden_states[9]</code> の一致を毎回検査(最大誤差 0.0)。
+      (2) 代理指標(PCA-m → 文書内 VAR(1) → 残差のドメイン別スケール → SV 条件)で予備選抜。
+      (3) <strong>実モデルを短く回して <code>gcl_loss</code> を読む</strong>
+      (<code>realdata/screen_gcl.py</code>、x_dim=768 / h_dim=5 / z_dim=20 / U はランダム直交 /
+      k1 スコアラー / paper_min_delta 係数を定数 / 3000 steps / 文書単位で 798:199 分割)。
+      判定は合成で確立した基準 —— <strong>ln4 = 1.3863 に張り付いたら GCL は完全未学習</strong>。<br>
+      <strong>結果</strong>(検証 <code>gcl_loss</code>、括弧内は u ごとに中心化した条件):
+      source <span class="num">0.296</span>(<span class="num">0.876</span>)/
+      posbin <span class="num">0.751</span>(<span class="num">0.603</span>)/
+      src_x_pos <span class="num">0.370</span>(<span class="num">0.441</span>)/
+      <strong>ランダム対照 <span class="num">1.380</span></strong>(<span class="num">1.380</span>)。
+      対照は ln4 に張り付き、3 候補は対照の 95–163 倍。
+      <strong>source は中心化で差が半減</strong>(+1.091 → +0.510)= 優位の半分が平均のずれ、
+      <strong>posbin は逆に上がり</strong>(+0.635 → +0.784)、<strong>src_x_pos はほぼ保つ</strong>
+      (+1.017 → +0.945)。<br>
+      <strong>言えたこと</strong>: <strong>u の第一候補は src_x_pos</strong>(source × 粗い位置、39 ドメイン)、
+      対抗は posbin、source 単独は採らない。k1 形で u に依存して判別に効くのは
+      λ<sub>i</sub>(u)|ε<sub>i</sub>| だけ(β(u) は正例・負例が同じ周辺分布から u を引くので効かない)なので、
+      <strong>検出しているのはスケール型の依存</strong>。ただし<strong>エンコーダが依存を自分で作り出す抜け穴</strong>
+      (特定成分の絶対値を u に応じて大きくする解)は真値が無い以上切れない。<br>
+      <strong>副産物</strong>: PCA-5 が分散の <span class="num">67.0%</span> を説明し
+      m=8 でも <span class="num">68.7%</span> にしかならない(<strong>m=5 で進める根拠</strong>)。
+      <strong>上位主成分はデリミタが支配</strong> —— 改行が次元 0 の残差エネルギーの 50%(尖度 441)、
+      空白を除くとピリオドが次元 1 の 80%(尖度 777)。ラプラスの尖度は 3 なので
+      <strong>A2 から大きく外れる</strong>。u は平均も動かしており(平均/スケールが 0.74–0.97)、
+      これが中心化を診断に入れた理由。<br>
+      <strong>方法上の教訓</strong>: パイプライン改修を 1〜3 日と見積もって代理指標から始めたが、
+      実際は<strong>半日で動き候補あたり 3 分</strong>だった。重いと思っていた <code>U</code> は
+      実データに真値が無くてもランダム直交行列で固定すれば済む(エンコーダが h を自由に作れる)。
+      <strong>代理で測るより本番を短く回す方が速く、しかも直接的だった。</strong>
+      実際、代理指標と実モデルで最良候補の順位が入れ替わっている(中心化後に一致)。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-09-28</div>
+    <div class="tl-title">A4 は穴ではなかった — 条件付け集合をラグ窓に置き換えて決着</div>
+    <p class="small">
+      <strong>課題</strong>: 採用した u(src_x_pos / posbin)はどちらも文書または位置から決まるので
+      系列内でほぼ定数になる。A4 <strong>u<sub>t</sub> ⊥ ε<sub>t'</sub> | H<sub>t−1</sub>(∀t' ≠ t)</strong> を
+      未来側で満たさないため、本学習に入る前に「証明が現在時刻のスライスしか使っていないか」を確かめる必要があった。
+      これは後から答えが出ると u の選定をやり直すことになる種類の課題。<br>
+      <strong>手順</strong>: (1) <code>docs/papers/非線形モデルにおける同定可能性.md</code> で A4 の使用箇所を全文検索し、
+      各ステップが何を使っているかを追った。(2) 読みから出てきた実際の要求を実データで測る
+      スクリプトを書いた(<code>realdata/check_a4.py</code>)—— 窓 (h<sub>t−1</sub>, h<sub>t</sub>) を PCA-5 で
+      10 次元にし、456,636 窓(pythia-160m / layer 8、空白トークン標的を除外)で
+      <strong>64 近傍に入る u の種類数</strong>(A3 の要求は m+1 = 6)と
+      <strong>窓から u を当てる線形分類の精度</strong>を、生と u ごと中心化の両方で測った。<br>
+      <strong>結果(理論)</strong>: A4 が使われるのは<strong>補題1 の仮定リスト・ステップ1・ステップ2 の 3 箇所だけ</strong>で、
+      補題2 と定理1 の証明手順は呼ばない。<strong>過去側(t' &lt; t)は空虚に成立</strong> ——
+      A1 より履歴が h<sub>t−1</sub>, h<sub>t−2</sub>, … を決めるので ε<sub>t'</sub> は履歴可測、条件付けた下では定数。
+      <strong>未来側(t' &gt; t)は一度も使われない</strong> —— ステップ4 が「単一のスライスだけからすでに」と明示している。
+      <strong>ただしステップ3 は m+1 個の u で差を取るので、固定した条件付け集合の上に m+1 個の u が
+      残らねばならない</strong>。完全履歴で条件付けるとこれが壊れる(posbin は履歴長から、source はトークン列からほぼ決まる)。
+      すなわち<strong>旧 A4 と A3 は完全履歴では逆を向く</strong>。<br>
+      <strong>結果(実測)</strong>: 64 近傍が 6 種類以上の u を含む割合(中心化後)は
+      <strong>src_x_pos <span class="num">0.983</span></strong>(中央値 11 種類)/
+      source <span class="num">0.976</span>(9 種類)/
+      <strong>posbin <span class="num">0.325</span></strong>(<strong>中央値 5 種類</strong>)。
+      ランダム対照は <span class="num">1.000</span>(11 種類)。
+      線形分類精度は最頻率をわずかに上回るだけで
+      src_x_pos <span class="num">0.286</span> 対 <span class="num">0.272</span>、
+      posbin <span class="num">0.293</span> 対 <span class="num">0.291</span>。<br>
+      <strong>言えたこと</strong>: <strong>A4 は破れておらず、定理は一切変わらない</strong>。
+      解決は仮定の変更ではなく<strong>条件付け集合を完全履歴からラグ窓 W<sub>t</sub> = (h<sub>t−1</sub>, …, h<sub>t−L</sub>) に
+      取ること</strong>で、ラグ L のもとで両者は同値、かつ実装(<code>estimate_prior</code> が
+      h<sub>t−1</sub>, h<sub>t</sub> しか読まない)はすでにそうなっている。窓を取れば m+1 点の共通領域は
+      ラプラスノイズの全空間台から自動的に手に入り、実測でも <strong>窓は u を決めない</strong>ことが確認できた。
+      <strong>第一候補 src_x_pos は維持</strong>。一方 <strong>posbin は 10 ドメインしかなく近傍の中央値が
+      5 種類で m+1 に届かない</strong> —— 窓と独立なラベル(対照)なら 9 前後出るので位置ビンは窓空間で部分的に
+      分離しており、<strong>対抗候補としては gcl_loss の順位が示唆したより弱い</strong>(使うならビンを細かくする)。
+      中心化で悪化するのはむしろスケール変調の痕跡で、ドメイン平均を抜くと雲が同心円になり近傍がスケールで層化される。<br>
+      <strong>副産物</strong>: A6 の det(I−M<sub>H</sub>) = 1 から
+      <strong>ヤコビアン項は log|det J<sub>ψ</sub>(h<sub>t</sub>)|、すなわち h<sub>t</sub> のみの関数</strong>に絞れる
+      (u にも窓にも依存しない)。現行の記述より鮮明に差分で消えることが言える。<br>
+      <strong>反映</strong>: A4 の文面と補題1 のステップ1・ステップ2・ステップ3、補題1 の主張文、定理1 の前提を改訂
+      (<code>docs/papers/非線形モデルにおける同定可能性.md</code> 改訂 2026-09-28)。
+      <strong>限界</strong>: 窓座標は真の h ではなく PCA-5 の代理(従来のスクリーニングと同じ)。
+      測ったのは台の重なりだけで A2 の条件付き独立性は別問題。エンコーダの自己充足も未解決のまま。
+      <strong>次の一手</strong>: ラグ数の決定(自己相関がラグ 20 でも 0.14 残っている)。<br>
+      <strong>【2026-09-29 訂正】</strong>要求は (ε<sub>t</sub>, 窓) 上で書くべきだった。また PCA-5 のプローブによる
+      「窓は u を決めない」は証明にならず、学習済みモデルの h<sub>t−1</sub> では src_x_pos が 0.733 で読める(下の項目)。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-09-28</div>
+    <div class="tl-title">ラグ 20 の自己相関は文書オフセットだった — ラグ数はモデル上では決められず</div>
+    <p class="small">
+      <strong>課題</strong>: PCA-5 系列の文書内自己相関がラグ 20 でも 0.14 残り、L = 1 で足りるか分からなかった。<br>
+      <strong>手順</strong>: <code>realdata/check_lag.py</code> でラグ 160 まで、生・文書中心化・VAR(p) 残差を、
+      文書内でトークン順だけシャッフルした対照と比較。続いて <code>screen_lag.py</code> で
+      L ∈ {1,2} × 中心化 {u 別, 文書別} × 2 seeds を学習し、座標を揃えて M を比べた。<br>
+      <strong>結果</strong>: 生の床 <span class="num">0.094</span> ≈ 対照の床 <span class="num">0.082</span>、文書中心化で
+      <span class="num">0.007</span>。VAR(1) 残差の最大項は <span class="num">0.044</span>。
+      一方モデル上では、<strong>同条件で seed を変えるだけで M が無相関</strong>(成分相関 0.12 / −0.03 / 0.31 / 0.07)で、
+      条件間の差を読めなかった。ε̂ の自己相関は <span class="num">0.24〜0.93</span>。<br>
+      <strong>言えたこと</strong>: 0.14 はほぼ文書平均の共有で、L を増やす根拠にならない(代理指標上は L=2 で十分)。
+      ただし M が再現しない以上、ラグの問いはその下流にある。seed 対照を入れていなければ
+      「L を変えると M が動く」と誤って結論していた。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-09-28〜29</div>
+    <div class="tl-title">GCL の退化解 — エンコーダが u を h に書き込む。u 選定を撤回</div>
+    <p class="small">
+      <strong>課題</strong>: M が seed 間で再現せず ε̂ が強く自己相関していた。学習不足か本物の失敗かが分からなかった。<br>
+      <strong>手順</strong>: (1) L=1・文書中心化で 40,000 steps × 2 seeds、2,500 steps ごとに記録。
+      (2) 標的トークンの表層クラス(syntax)を u に加えて ε̂ の自己相関つきで再スクリーニング。
+      (3) 各文書の u 系列を別文書のものと差し替えた対照(u の分布と自己相関は同じ、データとの対応だけ無い)と、
+      3 seeds で比較。(4) 学習済みモデル自身の h<sub>t−1</sub> から u を当てるプローブ。<br>
+      <strong>結果</strong>: 40k でも M の成分相関 <span class="num">0.06</span>、ε̂ の自己相関は
+      <span class="num">0.53 → 0.90</span> と学習とともに悪化。h の自己相関と ε̂ の自己相関の相関 <span class="num">+0.94</span>、
+      gcl と ε̂ の自己相関 <span class="num">−0.63</span>。
+      src_x_pos は h<sub>t−1</sub> から u を <span class="num">0.733</span>(対照 <span class="num">0.229</span>、PCA-5 では
+      <span class="num">0.327</span>、最頻率 0.325)、ε̂ の自己相関 <span class="num">0.568</span>(対照 <span class="num">0.097</span>)。
+      syntax は自己相関が低い(0.111)が、768 次元の x<sub>t</sub> から <span class="num">95.5%</span> で当たる = 現在トークンの関数。<br>
+      <strong>言えたこと</strong>: <strong>学習不足ではない</strong>。GCL は「エンコーダが u を h に書き込む」ことで最小化でき、
+      損失に A2 を課す項が無い。<strong>9/28 の判定基準(ln4 からの差)はこの退化解が最大化する量で、src_x_pos の採用は撤回</strong>。
+      速い u(syntax)は自己相関をすり抜けるが A4 で落ちる。
+      <strong>限界</strong>: 同一 seed でも gap が実行ごとに最大 0.072 ずれる(MPS)。自己充足と本物の変調は真値なしには区別しきれない。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-09-29</div>
+    <div class="tl-title">u を sentpos_x_linepos に再設計 — 最良だが自己充足は閉じない。u 中心化は漏れる</div>
+    <p class="small">
+      <strong>課題</strong>: 遅い u(文書・位置由来)は A2 を、現在トークン由来の速い u は A4 を破った。<br>
+      <strong>手順</strong>: 直前の文末記号・改行からの距離の積(18 ドメイン、過去だけ参照)を u にし、
+      3 seeds × 対照で gap・ε̂ 自己相関(文書内/オフセット)・学習済み h<sub>t−1</sub> からのプローブを測定。
+      中心化の影響を weight decay 3 水準で検査。<br>
+      <strong>結果</strong>: gap <span class="num">+0.356</span>(対照 −0.000)、文書内自己相関 <span class="num">0.326</span>(対照 0.019)、
+      h<sub>t−1</sub> から <span class="num">0.282</span>(最頻率 0.152、対照 0.145)。src_x_pos はそれぞれ +0.997 / 0.390 / 0.746。
+      u 中心化は既定の weight decay で学習が潰れ、weight decay 0 では<strong>対照の gap が +0.011 → +1.002</strong> に跳ねた。<br>
+      <strong>言えたこと</strong>: sentpos_x_linepos を採用するが、<strong>u の設計だけでは退化解を塞げない</strong>
+      (予測は半分外れた)。u ごとの中心化は入力に u を書き込むので使えず、9/28 の中心化ありの結果も読めない。
+      <strong>次</strong>: 損失側で A2 を課す。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-09-29</div>
+    <div class="tl-title">A2 の罰則は効かず害がある / 3 成分の u は自己相関を消すが書き込みは残る</div>
+    <p class="small">
+      <strong>課題</strong>: u の設計だけでは退化解を塞げなかった。損失側の対策と、設計書どおりの 3 成分の u が残っていた。<br>
+      <strong>手順</strong>: (1) ε<sub>t</sub> と h<sub>t−1</sub> の相関の二乗への罰則を、実データ(係数 0/1/10 × 3 seeds × 対照)と
+      合成データ(h_dim=5、係数 1/10 × 10 seeds、基準は 9/5 のランをビット単位の一致を確かめて再利用)で検証。
+      (2) syntax を直前トークンの表層クラスに置き換えた 3 成分の u を、domain あり/なしで 3 seeds × 対照。<br>
+      <strong>結果</strong>: 罰則は実データで書き込みを止めず(<span class="num">0.278 → 0.243</span>)、
+      合成データで <strong>F1 <span class="num">0.948 → 0.874</span>(p=0.013)</strong>。
+      3 成分の u は domain なしで自己相関 <span class="num">−0.023</span>・gap <span class="num">+0.548</span> と改善したが
+      書き込みは最頻率の 2 倍で残り、domain ありは遅い退化が戻った(オフセット <span class="num">0.443</span>)。<br>
+      <strong>言えたこと</strong>: 罰則は不採用。「真の解で母集団上ゼロなら無害」は学習では成り立たない。
+      u の最良候補は sent_x_line_x_prevsyn に更新。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-09-29</div>
+    <div class="tl-title">長く回しても M は揃わない — 実データの章の切り替えを提案。文献では補助変数が働く例はすべて外生的</div>
+    <p class="small">
+      <strong>課題</strong>: 最良の u でも 3000 steps では M の seed 間一致が低かった。長く回せば揃うかで Phase C の筋が決まる。<br>
+      <strong>手順</strong>: sent_x_line_x_prevsyn、20,000 steps × 5 seeds、対照つき、2500 steps ごとに全 10 ペアの M の一致を記録。
+      一致度の測り方は、同一解を並べ替えたもの同士(1.000)と無関係な解同士(0.266)で検証した。並行して文献調査。<br>
+      <strong>結果</strong>: M の一致は <span class="num">0.08〜0.23</span>(最終 0.109)で上がらず、GCL が何も学ばない対照
+      (<span class="num">0.213</span>)と同水準。プローブは学習とともに <span class="num">0.095 → 0.24</span> に育った。
+      文献: TCL の MEG 実験に同じ現象(セッション間の人工的な差を学習)と、判別をセッション内に限る対策の記述。
+      IIA・Virolainen(2026)など補助変数が働く例はすべて外生的な u。LLM の同定研究は補助変数を使っていない。<br>
+      <strong>言えたこと</strong>: u 側・損失側・学習の長さのどれでも M は再現しない。
+      <strong>実データの章を「テキスト由来の補助変数はエンコーダに書き込まれる。その検出方法と判定基準の汚染」に切り替える提案</strong>
+      (教員と相談)。新規性の差分表に Virolainen を加える必要がある。
+    </p>
+  </div>
+
+
+  <div class="tl-item">
+    <div class="tl-date">2026-09-30</div>
+    <div class="tl-title">外生的な u はスケールを変えず、内生的な u は読まれる — ジレンマを両側で確認</div>
+    <p class="small">
+      <strong>課題</strong>: テキストから作った u はすべて書き込まれた。文献では補助変数が働く例はどれも u が外生的だった。<br>
+      <strong>手順</strong>: 抽出器にトークンのランダム置換(水準をトークンごとに乱数で選ぶ、平均置換率 10.4%)と
+      予測エントロピーの保存を追加。置換率(外生的)とエントロピー(内生的)を 3 seeds × 対照でスクリーニングし、
+      置換あり・自然文の活性化を同じ位置で直接比較した。<br>
+      <strong>結果</strong>: 置換率は gap <span class="num">0</span>・SV 比 <span class="num">1.51</span>。
+      置換トークンは自然文から <span class="num">23.0</span> ずれるが、トークンごとの変化量は
+      <span class="num">20.7</span>(その他 <span class="num">21.4</span>)で増えない。
+      エントロピーは gap <span class="num">+0.539</span>、当て率は最頻値の <span class="num">3.3</span> 倍。<br>
+      <strong>言えたこと</strong>: 外から操作できる u は表現の向きだけを変え、スケールを手がかりにする GCL には見えない。
+      スケールを変える u は内側から読める。<strong>10/02 に教員と相談し、M の seed 間一致は判定に使わないことになった</strong>。
+      ラグ数の決定と共起 vs M の比較に進む。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-10-02</div>
+    <div class="tl-title">ラグ数は L = 1 — L = 2 にしてもラグ 2 の自己相関は減らない</div>
+    <p class="small">
+      <strong>課題</strong>: M の seed 間一致を判定に使わない方針になり、ラグ数を A2 の側から決める必要があった。<br>
+      <strong>手順</strong>: 採用した u で L ∈ {1, 2} × 3 seeds × 20,000 steps。ε̂ の文書内自己相関をラグ 1・2・4・8 で比較し、
+      学習済みモデルを保存した。<br>
+      <strong>結果</strong>: ラグ 2 の自己相関は L = 1 で <span class="num">0.065 / 0.074 / 0.062</span>、L = 2 で
+      <span class="num">0.068 / 0.038 / 0.084</span>。L = 2 の 1 本は学習が壊れた(gcl <span class="num">2.075</span>)。<br>
+      <strong>言えたこと</strong>: L = 1 を採用。どちらでもラグ 2 に 0.06〜0.08 が残り、限界として書く。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-10-04〜06</div>
+    <div class="tl-title">共起と M の比較 — 共通の原因・間接の経路・持ち越しの実例がそろった</div>
+    <p class="small">
+      <strong>課題</strong>: 実応用の主張「共起は直接の影響・共通の原因・持ち越しを区別しないが M は分ける」を実データで示す。<br>
+      <strong>手順</strong>: 保存したモデルで、成分の組ごとに同じトークンでの相関・過去を除いた相関・M を並べ、M から予想される
+      共分散をノイズ源ごとの寄与に分解した(<code>analyze_cooccur.py</code>)。最初のモデルは成分の多くが <code>.</code> と
+      <code>/</code> の軸だったので、句読点だけのトークンを学習の標的から外して学習し直した。並行して全候補の比較表を作り直し、
+      従来手法のデータ源も確認した。<br>
+      <strong>結果</strong>: 句読点を外すと成分が内容寄りになり(医学の語彙、ソフトウェアの名詞、接続語、前置詞、コード記号)、
+      M による共起の説明の一致は <span class="num">0.90 / 0.83 / 0.83</span>。3 種類すべての実例が得られた。
+      自己相関は上がったが、大部分は評価する行の違い(句読点ありのモデルでも句読点を除いて評価すると 0.04〜0.16)。<br>
+      <strong>言えたこと</strong>: 実応用の主張の形ができた。発表の実例には句読点なしのモデルを使う。
+      限界は、軸の多くがジャンル差であること、共起が小さいこと、u の書き込みが残ること。
+    </p>
+  </div>
+
+  <div class="tl-item milestone">
+    <div class="tl-date">2026-10-06</div>
+    <div class="tl-title">段差の原因は topk = h_dim — topk を 2 h_dim にすると完全に戻る</div>
+    <p class="small">
+      <strong>課題</strong>: 構造の復元が h_dim = 5 → 6 で段差状に落ち、原因が未特定だった(9/12)。<br>
+      <strong>手順</strong>: h_dim = 6 で hidden_dim 64 → 128、topk 6 → 12、topk 6 → 24 を 1 つずつ × 10 seeds。
+      TopK が残す行の組のつぶれ具合(最小特異値)も、モデルと同じ U で調べた。<br>
+      <strong>結果</strong>: F1 は基準 <span class="num">0.738</span>、hidden_dim 128 で <span class="num">0.829</span>、
+      topk 12 で <span class="num">0.948</span>、topk 24 で <span class="num">0.949</span>(h_dim = 5 は 0.948)。
+      topk = h_dim では h_dim = 6 で行の組の 47% がつぶれ気味、topk = 2 h_dim では 0%。<br>
+      <strong>言えたこと</strong>: 段差の原因は次元ではなく topk の余裕。標準は topk = 2 h_dim。成分を 5 より増やせるので、
+      実データの成分が形式の違いに使い切られる問題への手当てになる。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-10-07</div>
+    <div class="tl-title">実データで成分を 10 に増やす — 語群は内容寄りになるが、M による共起の説明は崩れる</div>
+    <p class="small">
+      <strong>課題</strong>: h_dim = 5 の成分の多くがコード ↔ 文章のジャンル差だった。topk = 2 h_dim なら成分を増やせる見込みになった。
+      結果の出力も成分ごとの極端なトークンだけで、成分どうしの関係が読みにくかった。<br>
+      <strong>手順</strong>: h_dim 10・topk 20・句読点なし・L = 1 × 3 seeds × 20,000 steps。成分の語群を「よく出る語の平均値」で決め直し、
+      従来研究の表3 の形の表(原因の語群 → 結果の語群、係数)と成分 × 成分のヒートマップを出すようにした。<br>
+      <strong>結果</strong>: 語群は内容寄りになった(Ethernet / DNS / database、apartment / network / storage など)。
+      一方で M による共起の説明の一致は <span class="num">0.90 / 0.83 / 0.83</span> → <span class="num">0.55 / 0.38 / 0.20</span>、
+      3 本中 2 本で同じ軸を 2 本で持つ重複(相関 ±0.87〜1.00)が起き、最大の M エッジはその重複の組の間だった。
+      当て率は <span class="num">0.24</span> → <span class="num">0.32</span>(最頻値 0.095)。<br>
+      <strong>言えたこと</strong>: 予測は半分外れた。発表の実例は h_dim = 5 を使い、h_dim = 10 は限界の材料にする。
+      落ち込みの原因(重複・書き込み・学習不足)は切り分けていない。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-10-08</div>
+    <div class="tl-title">同定可能性の証明を通読 — 定理は h の世界で閉じ、SAE の過完備性が入っていない。手法の根本変更は卒論後に回す</div>
+    <p class="small">
+      <strong>課題</strong>: 教授から「従来手法は過完備では同定可能性を保証していない。解釈は人間側なので、同定可能性は無くてもよいのでは」と言われていた。
+      証明のヤコビ行列の扱いと、SAE が定理にどう接続しているかを通して確認していなかった。<br>
+      <strong>手順</strong>: 証明(補題 1・2、定理 1、付記、比較表)を通読し、<code>model.py</code> の実装と 9/9 の方針決定を照合。
+      従来手法はコードと論文(本文と付録 A.1〜A.8)で topk・tau・過完備の扱いを確認。助教に新規性の置き場所を相談(数値実験は無し)。<br>
+      <strong>結果</strong>: 証明に論理の誤りは無い。ヤコビ行列は補題 1 の 3 か所(変数変換、差分での消去、微分によるアフィン性)で使われる。
+      修正点は 3 つ(A3 の推定側 λ̂ の正則性は不要、比較表の「Jacobian 不要」の表現、A1 と TopK の食い違いの明記)。
+      <strong>定理は h∈R<sup>m</sup> の世界で閉じ、SAE の n 次元特徴は証明に出てこない</strong>。h は ε の独立性が U の基底でのみ成立するため必須。
+      従来手法は topk = 25・tau = 20。<strong>理論は n ≤ d に限られ、本文の 3072 次元の結果は保証の外。付録の Limitations にもこの区別は無い</strong>(当初「実験も正方」と答えたのは誤りだった)。<br>
+      <strong>言えたこと</strong>: 新規性は定理ではなく「SAE 活性化への応用・実証」に置く(助教の推奨)。同定可能性は「理想条件での保証」に格下げし、
+      実データでは seed 間の M の再現性を経験的な基準にする。<strong>h・GCL の除去、標準 SAE への置換、U を学習させる変更は卒論後に再検討し、卒論は現行手法で書く</strong>。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-10-21</div>
+    <div class="tl-title">有効潜在座標(z = Uh)の仮定は先行研究に同形がなく本研究の定式化 — 文献調査、旧版証明の確認、証明ファイルの修正</div>
+    <p class="small">
+      <strong>課題</strong>: 手法は「SAE の符号 z が線形部分空間 range(U) に載り、その座標 h 上の SVAR を同定する」という仮定に立つが、リポジトリに出典がなかった。
+      保留していた証明の修正 3 点と、旧版(z 空間定式)を捨てた理由も未処理だった。<br>
+      <strong>手順</strong>: 文献担当に先行研究を調査させた(検索 8 回程度、網羅ではない)。旧版証明を全文読み、合成データ生成(<code>data.py</code>、<code>config.py</code>、<code>train.py</code>)を確認し、証明ファイルを 4 か所修正した。数値実験は無し。<br>
+      <strong>結果</strong>: 同形の先行研究は見つからず、<strong>仮定は本研究の定式化</strong>。最も近いのは Rajendran 2024(射影のみ同定、時間・因果なし)。
+      反証側の材料もある(残差ストリームの線形有効次元は約 90%)。多様体仮説は動機づけで、本研究の仮定は「z の座標で平ら」という強い版。
+      旧版は誤りが 4 つあり、特に z 空間の n×n 置換が部分空間と整合せず h 座標へ移行していた(「z だけで進める」案は過去に実質試されて破綻)。
+      合成データは x = A2·LeakyReLU(A h) で、<code>mlp_slope</code> = 1.0 が厳密な線形、主要 config は 1−R² = 28%。データは提案手法の生成モデルそのもので、SAE の過完備性は生成に入っていない。
+      証明の修正は、A3 の推定側正則性の仮定を削除しステップ 3 で導出、長方形ヤコビアンの補足、比較表の文言、A1 と TopK の不一致の注記。<br>
+      <strong>言えたこと</strong>: 仮定は理想条件として置き、実証的根拠がないこと(反証側を含む)を limitation に書く。合成実験は「理想条件での頑健性の比較」と位置づけ、優位性の実証とは書かない。
+      従来手法との比較は、データ・MCC・B_err・M_err・SHD の定義が共通と確認(同日追記)。ただし非対称が 3 点(Song 側は M の順序を添字順で固定=有利、B の L1 係数 1e-8 対 1e-3、Song 側は正方で U・TopK なし)。<code>baseline_song.py</code> の古い docstring(「別論文の IDOL」)も直した。根本的な手法変更は引き続き卒論後。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-10-21 ②</div>
+    <div class="tl-title">SAE の段は同定にも解釈にも効いていない — 助教に相談し、題名・要旨での「SAE」の位置づけを整理</div>
+    <p class="small">
+      <strong>課題</strong>: 因果構造の同定が目的なのに z が同定されない点と、過完備性が使われていない点を詰めた。卒論の題名・要旨で「SAE」をどこまで主張するかが未決だった。<br>
+      <strong>手順</strong>: 助教に確認済みの事実と3案((a) 主張を絞る、(b) 事前学習済み SAE の特徴を m 個選んで正方で回す、(c) 卒論後に過完備の理論化)を渡して相談。数値実験は無し。助教の主張のうち、実データの入力(pythia-160m-deduped の layer 8、z_dim = 20)と 9/6 の表は再確認した。<br>
+      <strong>結果</strong>: <strong>実データの z は事前学習済み SAE ではなく自前の MLP の出力で、z の座標に意味はない</strong>。
+      合成の 9/6 の表(比 4 / 2 / 1 の SHD=0 本数)は h_dim=3 で 6 / 7 / 9、h_dim=5 で 4 / 1 / 8、h_dim=8 は 0 / 0 / 0。h_dim=8 だけ比が高いほど有意に悪く(p&lt;0.0001)、他は有意でない。
+      助教の見立て(未確認)は、(a) の方向は正しいが「疎なボトルネックを通した」も外す、(b) は SAE 特徴が非負で厳密に 0 が多く A1 が破れるので本番では推さない、というもの。
+      <code>RESEARCH_PLAN.md:238</code> の記述は事実と逆(今の抽出が deduped そのもの)。<br>
+      <strong>言えたこと</strong>: SAE の段は継承した部品と要旨で自分から明記し、題名の中心に置かない。実データ章は診断として書く。
+      次は教員との相談、比 1 の再実験、Song 側 B 係数の確認。教授の「同定可能性がなくてもよい」はエッジの解釈には当てはまらない可能性があるが、教授本人の意図は未確認。
+      <strong>卒論完成に最低限必要なこと(会話で整理)</strong>: 本体は Phase B で完結済み。残りは (1) 「SAE」の位置づけと教員への確認、(2) 比 1 の再実験、(3) Song 側 B 係数を揃えた比較表、(4) 新規性の裏取り、(5) 実データ章の落としどころの確定(11/30)、(6) 提出締切の確認。実データの実験は、同定を主張しない診断・予備的結果の章として記載する方針(本章か予備的結果かは教員の期待次第)。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-10-21 ③</div>
+    <div class="tl-title">研究テーマの再確認 — 「SAE 特徴の因果」と「同定保証」の両立が目標、過完備での同定は卒論後の中心課題</div>
+    <p class="small">
+      <strong>課題</strong>: h を使う点、z が同定されない点、SAE が活きていない点から、GCL 以外の手法のほうがテーマに合うのではないか、という問いが出た。<br>
+      <strong>手順</strong>: 会話での整理のみ(実験・編集は無し)。先行研究の分布は記憶と前回までの文献調査による。<br>
+      <strong>結果</strong>: GCL を別の推定器に替えても、u の変動とノイズの非ガウス性という仮定は変わらない。<strong>同定されるのは h で、解釈したい SAE 特徴 z には保証が届かない</strong>(Song 2025 も線形・n≤d の範囲で保証。「保証していない」は誤りで訂正)。
+      合成データは x を h から直接作っており、重ね合わせが無いので SAE の利点を試せない設計。実データの z は 768→20 の自作エンコーダで、過完備ではない。
+      過完備での同定は、静的な線形ではソース非ガウスなら混合行列が同定できる古典の結果があるが、因果構造まで取り出すには D·G = A の未知数が足りず追加構造が要り、非線形では理論がほぼ無い(記憶ベースで文献は未確認)。<br>
+      <strong>言えたこと</strong>: 目標は2点の同時達成。卒論では問題設定に置き、本研究をその第一段階(部分空間内の同定)と位置づけ、過完備性の活用は限界と今後の課題に書く。SAE の優位性は自分の結果としては主張しない。
+      次の相談の最優先は、指導教員が「同時達成」と「第一段階まで」のどちらを期待しているか。卒論後は、先行研究の裏取り、線形・過完備・時系列の理論、非線形の順。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-10-31</div>
+    <div class="tl-title">iCReN(Yamada ら 2026)の読解と、ガウスノイズへの拡張の確認 — 新規性の差分を表に入れる、卒論は現行のまま</div>
+    <p class="small">
+      <strong>課題</strong>: 関連論文フォルダにあった iCReN(arXiv 2610.03452)が、これまでの新規性チェックに入っていなかった。向こうはガウスノイズで同定が成り立つとしており、本研究(ラプラス固定)でも成り立つかが不明だった。<br>
+      <strong>手順</strong>: iCReN の本文を読み、本研究の証明(補題1・2)のうち非ガウス性を使う箇所と、実装(<code>gcl_score</code>)、configs のノイズ設定を確認した。実験は実行していない。<br>
+      <strong>結果</strong>: iCReN は GCL+非定常ノイズ+瞬時/遅延+デコーダなしと骨格がほぼ同じで、遷移は非線形。LLM・SAE・過完備は扱わず、線形遷移+瞬時の辺は自ら弱点と認めている。
+      本研究の補題2は非ガウス性を使わず、補題1ステップ3-1が十分統計量の非ガウス性だけを使う。<strong>分散だけ変わるガウスノイズ(十分統計量 ε²)でも通りそう</strong>(読解による見込みで未検証)。ただし実装は特徴を <code>|eps|</code> に固定しているので通らず、<code>noise_type=normal</code> の実験は無い。<br>
+      <strong>言えたこと</strong>: 新規性は「GCL による時系列の瞬時+遅延の同定」ではなく、部分空間の定式化(LLM・SAE への接続)と線形遷移での同定に置く。差分表に iCReN を入れる。
+      ガウスへの一般化は証明の書き換えと再実験が要るので、卒論は現行のままにし、限界・今後の課題と差分表に書く(時間が余れば小実験)。
+    </p>
+  </div>
+
+  <div class="tl-item">
+    <div class="tl-date">2026-11-02</div>
+    <div class="tl-title">従来手法(Song)のチェックポイントで多義性を測る案の見積もり — examples/ のコード確認、z への L1、「1成分に複数の語」の原因</div>
+    <p class="small">
+      <strong>課題</strong>: 実データのヒートマップで1成分に複数の語群が入る点が、Song の実データ実験(1対1に読めたのでは)と違うのではないか、という問いが出た。<br>
+      <strong>手順</strong>: <code>examples/</code> のコードと出力、本手法の損失、<code>realdata/measure_polysemanticity.py</code> の構造を読んだ。実験は実行していない。<br>
+      <strong>結果</strong>: <code>analyze_ckpt.py</code> の出力は特徴の番号と重みだけで、語群を付ける処理はコードに無い(1対1かは確認不可)。
+      <strong>Song のチェックポイント(z_dim = 768、1.0M トークン)が手元にあった</strong>(10/8 の「無い」は拡張子 <code>.pt</code> だけを探したための誤り)。
+      本手法の損失には z への L1(係数 1e-4)が入っており、「スパースなのは TopK だけ」という説明は誤りだった。
+      本手法の因果変数は h_dim = 5〜10 個で、増やすには A3(h_dim + 1 個の u の値)と f_H の次元(768 以下)が制約になる。Song は u を使わない。<br>
+      <strong>言えたこと</strong>: 同じ多義性測定を Song の特徴に適用する案は、アダプタの作成を含め 1〜1.5 日。1.0M トークンの短い学習で、次元の効果と手法の効果は分けられない。
+      卒論の必須作業(比 1、Song の比較表、新規性の整理)が済んでから、11/30 までに時間が余れば実施する。
+    </p>
+  </div>
+</div>
+</section>
+
+
+
+
+<footer class="foot">
+  一次資料: <code>docs/RESEARCH_LOG.md</code>(確定版ログ)/ <code>docs/logs/</code>(セッションログ)。
+</footer>
+
+</main>
+</body>
+</html>

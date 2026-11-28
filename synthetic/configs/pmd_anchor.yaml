@@ -1,0 +1,34 @@
+# Ablation(Phase B): アンカーサポート正則化を復活させた設定。
+# paper_min_delta との差分は target_coeffs.anchor_M: 0.3 / anchor_B: 0.1 の 2 点
+# (v2/v4 のデフォルト値。warmup は既定の 10k→30k がそのまま効く)。
+#
+# 理論改訂 (2026-07-19) でアンカーサポート仮定 (A5Block) は証明から除去され、
+# P=I はラベル付け規約に格下げされた。さらに診断1で、真の M の第3列が全ゼロなのに
+# anchor 損失は各列に margin 以上の排他的エントリを強制するため偽エントリを作ると
+# 判明している(オラクルで M_err 0.50 → 0.28)。
+# よってこの ablation は「入れると悪化する」ことを本学習で確認する方向の対照条件で、
+# 論文では『理論から外した項は実験的にも不要(むしろ有害)』の裏付けになる。
+
+length: 5
+domain_param_mode: scaleonly
+true_matrix_variant: a8_fixed
+domain_mu_range: 0.0
+domain_scale_low: 0.6
+domain_scale_high: 1.4
+h0_scale: 1.0
+num_domains: 8
+
+gcl_score_form: k1
+
+warmup_start:
+  gcl: 0
+warmup_end:
+  gcl: 0
+
+target_coeffs:
+  anchor_M: 0.3
+  anchor_B: 0.1
+  M_sparsity: 1.0e-3
+  B_sparsity: 1.0e-3
+
+fix_version: paper_min_delta_v2_anchor

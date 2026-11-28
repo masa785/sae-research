@@ -1,0 +1,31 @@
+# Ablation(Phase B): A8 違反の真値 × GCL なし。
+# {A8成立, A8違反} × {GCLあり, GCLなし} の 2×2 デザインの 4 セル目。
+#
+# 動機(2026-07-26): A8 違反の真値(原論文の真値)で GCL あり 5 seeds を回したところ、
+# 理論が予測する失敗モード(M32 の質量が B32 へ吸収される縮約形への退化)が
+# **1 seed も起きなかった**(M[2,1]=0.14〜0.29 が保持、B[2,1]≈0.01)。
+# 仮説: 縮約形 W=(I-M_sub)^{-1} は L1 ノルムでもサポート数でも真値と縮退するが、
+# 縮約すると eps'_3 = eps_3 + 0.2 eps_2 となり成分独立性が壊れるため、
+# **GCL(ドメイン変調による独立性)が縮約解を排除している**。
+# つまり GCL が A8 の役割を代替している可能性がある。
+# この条件で吸収が起きれば仮説が支持される(A8 違反 + GCL なし → 縮約形へ退化)。
+
+length: 5
+domain_param_mode: scaleonly
+true_matrix_variant: paper
+domain_mu_range: 0.0
+domain_scale_low: 0.6
+domain_scale_high: 1.4
+h0_scale: 1.0
+num_domains: 8
+
+gcl_score_form: k1
+
+target_coeffs:
+  anchor_M: 0.0
+  anchor_B: 0.0
+  M_sparsity: 1.0e-3
+  B_sparsity: 1.0e-3
+  gcl: 0.0
+
+fix_version: paper_min_delta_v2_a8violation_nogcl

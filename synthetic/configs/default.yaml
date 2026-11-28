@@ -1,0 +1,62 @@
+# GCL-SAE デフォルト設定 (旧 synthetic_gcl_v4_negsampling_fixed.py と同値)
+# 省略したキーは gcl_sae/config.py のデフォルト値(=v4の値)が使われる。
+# ここでは主要なものを明示的に列挙している。
+
+x_dim: 3
+h_dim: 3
+z_dim: 12
+length: 1
+w_inst: 0.2
+noise_type: laplace
+noise_scale: 1.0
+num_domains: 8            # A3条件: rank = h_dim*k+1 = 7 以上
+nonlinear_scale: 0.25
+
+# 診断A(mu_range スイープ、test5.py 参照)で「5.0 でないと GCL が
+# 学習しない」ことを確認済み。v1コメントの 0.05 は古い記述。
+domain_mu_range: 5.0
+
+lr: 8.0e-3
+wd: 6.0e-4
+total_steps: 50000
+batch_size: 1024
+seed: 44
+
+topk: 3
+hidden_dim: 64
+M_mask: off_diag          # NOTEARS運用のため off_diag(順序を仮定しない)
+M_scale: 2.0
+
+target_coeffs:
+  kl_div: 0.1
+  M_sparsity: 1.0e-5
+  B_sparsity: 1.0e-8
+  z_sparsity: 1.0e-4
+  gcl: 0.5
+  notears: 1.0
+  anchor_M: 0.3
+  anchor_B: 0.1
+  scale: 0.0
+
+warmup_start:
+  gcl: 5000
+  notears: 5000
+  anchor_M: 10000
+  anchor_B: 10000
+
+warmup_end:
+  gcl: 20000
+  notears: 20000
+  anchor_M: 30000
+  anchor_B: 30000
+
+anchor_margin: 0.1
+diag_margin: 0.1
+
+log_interval: 100
+lingam_eval_batches: 20
+mcc_threshold: 0.9
+independence_threshold: 0.15
+
+fix_version: v4_negsampling_fix
+wandb_project: overcomplete-temporal-causal-gcl-sae

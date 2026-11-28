@@ -1,0 +1,41 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(../.venv/bin/python:*)",
+      "Bash(.venv/bin/python:*)",
+      "Bash(MPLBACKEND=Agg ../.venv/bin/python:*)",
+      "Bash(MPLBACKEND=Agg .venv/bin/python:*)",
+      "Bash(uv run:*)",
+      "Bash(uv pip list:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git branch:*)",
+      "Bash(ls:*)",
+      "Bash(cat:*)",
+      "Bash(head:*)",
+      "Bash(tail:*)",
+      "Bash(wc:*)",
+      "Bash(find:*)",
+      "Bash(rg:*)",
+      "Bash(grep:*)",
+      "Bash(tree:*)",
+      "Bash(which:*)",
+      "Bash(nvidia-smi:*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "jq -r '.tool_input.file_path // empty' | { read -r f; case \"$f\" in *synthetic/legacy/*) echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"synthetic/legacy/ is preserved history: do not edit or run it (see CLAUDE.md).\"}}';; esac; }"
+          }
+        ]
+      }
+    ]
+  }
+}

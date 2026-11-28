@@ -1,0 +1,41 @@
+# 過完備度の切り分け(h_dim=5 水準): 比 z_dim/h_dim = 4 -> 1。
+# pmd_h5.yaml との差分は z_dim の 1 点のみ(20 -> 5、topk は h_dim=5 のまま)。
+#
+# **注意: この条件は SAE として機能していない**。topk(=5)が z_dim(=5)以上になるため
+# topk_sparsify は素通しになり、スパース化が一切かからない。したがってここでの改善には
+# 「過完備をやめたぶん」と「SAE をやめたぶん」が混ざる。
+# h_dim=8 側の pmd_h8_nl00_z1.yaml、h_dim=3 側の pmd_mlp03_z1.yaml と同じ性質で、
+# 比 1 は **過完備度が支配的要因であることの証拠**としてのみ読み、
+# 「比を下げれば解決する」という処方箋には使わないこと(実データでは h_dim が未知で
+# 比を選べないので、なおさら処方箋にならない)。
+#
+# 混合条件は pmd_h5.yaml のまま(tanh・nonlinear_scale=0.25 の標準設定)。
+
+x_dim: 5
+h_dim: 5
+z_dim: 5
+topk: 5
+
+length: 5
+domain_param_mode: scaleonly
+true_matrix_variant: a8_fixed
+domain_mu_range: 0.0
+domain_scale_low: 0.6
+domain_scale_high: 1.4
+h0_scale: 1.0
+num_domains: 8
+
+gcl_score_form: k1
+
+warmup_start:
+  gcl: 0
+warmup_end:
+  gcl: 0
+
+target_coeffs:
+  anchor_M: 0.0
+  anchor_B: 0.0
+  M_sparsity: 1.0e-3
+  B_sparsity: 1.0e-3
+
+fix_version: pmd_h5_z1

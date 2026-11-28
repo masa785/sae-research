@@ -1,0 +1,56 @@
+# pmd_h6_nl28 の 隠れ層の幅 64 → 128 だけを変えた対照(2026-10-06)。それ以外は pmd_h6_nl28 と同一。
+# 目的: h_dim=5 → 6 の段差(F1 0.948 → 0.738)の原因の切り分け。2026-09-12 に num_domains と hidden_dim は
+# 段差をまたいで変わっていないので原因ではないと判明し、残る候補が topk = h_dim の臨界性(U^T を k 座標に
+# 制限した写像が R^m を張る臨界値で余裕ゼロ)と容量。1 変数ずつ振る。比較対象は ours_h6_nl28(10 seeds)。
+#
+# 段差の位置の特定(2026-09-09): h_dim=6・比 4、可逆 MLP 混合、1-R^2 = 28.07%。
+#
+# 背景: 2026-09-09 にエッジ単位 F1 で検定し直したところ、劣化は次元に対する傾きではなく
+# **段差**だと判明した(h_dim=3 の F1 0.938 対 h_dim=5 の 0.948 で p=0.3884 = 差なし、
+# h_dim=5 対 h_dim=8 の 0.719 で p=0.0001)。h_dim=5 と 8 の間が空いているため、
+# **6 と 7 を埋めて段差の位置を挟み込む**。位置が決まれば、そこで何が変わったか
+# (hidden_dim の不足 / topk = h_dim の臨界性 / num_domains)が犯人を名指しする。
+#
+# pmd_h5_nl28.yaml との差分は h_dim / x_dim / z_dim / topk / mlp_slope のみ。
+# **hidden_dim は 64 の既定値のまま**(h_dim=3/5/8 と揃える。容量の寄与を分離するため
+# ここでは動かさない)。
+#
+# mlp_slope は既存3水準と同じ手続きで逆算した: 1-R^2 を h_dim=3(slope=0.3、28.069%)の
+# 水準に合わせて二分法(20000 サンプル、生成器 seed=44、測定 seed=7)。
+# 検算として h_dim=3 / 5 / 8 の既知値 0.3 / 0.2732 / 0.224 を同じ手続きで再現済み
+# (それぞれ 0.3000 / 0.2733 / 0.2242)。**slope は h_dim に対して単調ではない**
+# (必要な slope は A・A2 の具体的な引きに依存するため)。
+
+x_dim: 6
+h_dim: 6
+z_dim: 24
+topk: 6
+hidden_dim: 128
+
+mixing_mode: mlp
+mlp_slope: 0.2337
+nonlinear_scale: 0.0   # mlp モードでは未使用(明示のため 0)
+
+length: 5
+domain_param_mode: scaleonly
+true_matrix_variant: a8_fixed
+domain_mu_range: 0.0
+domain_scale_low: 0.6
+domain_scale_high: 1.4
+h0_scale: 1.0
+num_domains: 8
+
+gcl_score_form: k1
+
+warmup_start:
+  gcl: 0
+warmup_end:
+  gcl: 0
+
+target_coeffs:
+  anchor_M: 0.0
+  anchor_B: 0.0
+  M_sparsity: 1.0e-3
+  B_sparsity: 1.0e-3
+
+fix_version: pmd_h6_nl28_hd128

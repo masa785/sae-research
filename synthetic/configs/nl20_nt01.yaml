@@ -1,0 +1,35 @@
+# nl=2.0 での因果パラメータ側の係数スイープ: NOTEARS 係数 0.1。
+# 強い非線形性で構造復元が崩れる原因が正則化の不整合かを切り分ける。
+
+# paper_min_delta.yaml からの差分は下記の1〜2点のみ(他は論文プロトコルと同一)。
+
+nonlinear_scale: 2.0
+length: 5
+domain_param_mode: scaleonly
+true_matrix_variant: a8_fixed
+domain_mu_range: 0.0     # scaleonly では未使用(明示のため 0)
+domain_scale_low: 0.6
+domain_scale_high: 1.4
+h0_scale: 1.0            # 原論文のまま(burn-in が B の信号を確保する)
+num_domains: 8
+
+gcl_score_form: k1
+
+# GCL は warmup せず最初からフル係数で入れる(2026-07-21 診断)。
+# 係数が 0 の期間があると GCL スコアラーのパラメータが weight_decay で 0 に潰れ、
+# u_embedding=0 のとき正例と負例のスコア経路が同一になって勾配が完全に打ち消す
+# ゼロ勾配停留点にはまり、その後係数を上げても永久に学習しない
+# (gcl_loss が ln(4)=1.3863 に張り付く)。
+warmup_start:
+  gcl: 0
+warmup_end:
+  gcl: 0
+
+target_coeffs:
+  notears: 0.1
+  anchor_M: 0.0
+  anchor_B: 0.0
+  M_sparsity: 1.0e-3
+  B_sparsity: 1.0e-3
+
+fix_version: nl20_nt01

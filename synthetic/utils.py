@@ -238,72 +238,7 @@ def set_seed(seed: int):
         torch.backends.cudnn.deterministic = True
         torch.backends.cudnn.benchmark = False
 
-def compute_shd(
-    A: np.ndarray, 
-    B: np.ndarray, 
-    threshold: float = 0.1
-) -> int:
-    """
-    Compute the Structural Hamming Distance (SHD) between two matrices.
-    
-    Parameters:
-    ----------
-    A : np.ndarray
-        First matrix (ground truth).
-    B : np.ndarray
-        Second matrix (estimated).
-    threshold : float
-        Threshold for considering an entry as non-zero.
-        
-    Returns:
-    -------
-    int
-        The SHD between the two matrices.
-    """
-    # Ensure both matrices are binary
-    A_binary = (np.abs(A) > threshold).astype(int)
-    B_binary = (np.abs(B) > threshold).astype(int)
-    
-    # Compute the SHD
-    shd = np.sum(np.abs(A_binary - B_binary))
-    
-    return shd
-
-import numpy as np
-
-def compute_shd_auto(
-    A: np.ndarray, 
-    B: np.ndarray, 
-    num_iters: int = 10
-) -> int:
-    """
-    Compute the Structural Hamming Distance (SHD) between two matrices using binary search
-    to find a threshold that minimizes the SHD.
-
-    Parameters
-    ----------
-    A : np.ndarray
-        First matrix (ground truth).
-    B : np.ndarray
-        Second matrix (estimated).
-    num_iters : int
-        Number of binary search iterations to refine the threshold.
-
-    Returns
-    -------
-    int
-        The SHD between the two binarized matrices at the optimal threshold.
-    """
-    low = 0.0
-    high = np.abs(A).min()
-    best_shd = np.inf
-    best_threshold = 0.0
-
-    for threshold in np.linspace(low, high, num_iters):
-        shd = compute_shd(A, B, threshold)
-        if shd < best_shd:
-            best_shd = shd
-            best_threshold = threshold
-
-    # Final SHD computation using best threshold
-    return best_shd
+# 注: 旧 compute_shd / compute_shd_auto(成分ごとの不一致数を数えるだけの実装)は
+# どこからも使われていなかったため削除した(2026-07-26)。SHD は反転エッジの
+# 扱いを M(瞬間的因果 DAG)と B(ラグ行列)で分ける必要があるため、
+# `gcl_sae/metrics.py` の compute_shd を使うこと。

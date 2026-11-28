@@ -1,0 +1,49 @@
+# 容量スイープ(h_dim=8): エンコーダの hidden_dim を 256 に上げる。
+# pmd_h8_nl28.yaml との差分は hidden_dim の 1 点のみ。
+#
+# 背景(2026-09-08 の診断): 高次元での構造復元失敗の原因はエンコーダ側と確定したが、
+# **次元依存の説明がまだついていない**。平面外成分(0.97)は h_dim 3/5/8 でほぼ一定なので、
+# あの病理は「常に悪い」だけで高次元固有ではない。
+#
+# 残る最有力候補が**エンコーダ容量**。h_dim を 3 -> 8 にしたとき x_dim / z_dim / topk /
+# num_domains はスケールさせたのに **hidden_dim は 64 の既定値のまま**で、容量スイープ
+# (nl20_hd128 / nl40_hd256)は h_dim=3 でしか実施していない。エンコーダは非線形混合の
+# 逆写像を学ぶ必要があり、その難しさは次元とともに上がる。
+#
+# 判定: 改善すれば高次元の失敗は**実装上の容量不足**であって手法の限界ではない。
+# 改善しなければ限界は構造的(TopK と z = Uh の非整合)と確定する。
+
+x_dim: 8
+h_dim: 8
+z_dim: 32
+topk: 8
+
+mixing_mode: mlp
+mlp_slope: 0.224
+nonlinear_scale: 0.0   # mlp モードでは未使用(明示のため 0)
+
+length: 5
+domain_param_mode: scaleonly
+true_matrix_variant: a8_fixed
+domain_mu_range: 0.0
+domain_scale_low: 0.6
+domain_scale_high: 1.4
+h0_scale: 1.0
+num_domains: 12
+
+gcl_score_form: k1
+
+warmup_start:
+  gcl: 0
+warmup_end:
+  gcl: 0
+
+target_coeffs:
+  anchor_M: 0.0
+  anchor_B: 0.0
+  M_sparsity: 1.0e-3
+  B_sparsity: 1.0e-3
+
+hidden_dim: 256
+
+fix_version: pmd_h8_nl28_hd256

@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 840" width="1400" height="840"
+     font-family="Times New Roman, Times, serif">
+
+  <!-- ============================================================
+       SAE Framework 図（docs/Screenshot 2026-08-07 at 1.53.18.png の再現）
+       元図は論文中の "(a) SAE Framework"。**出典を明記して使うこと。**
+       PowerPoint 用にレイヤーごとの <g id="layerN_*"> で分けてある。
+       ============================================================ -->
+
+  <!-- ===== layer 1: Large Language Model ===== -->
+  <g id="layer1_llm">
+    <rect x="70" y="105" width="400" height="515" rx="4" fill="none" stroke="#000" stroke-width="2" stroke-dasharray="8 6"/>
+    <text x="100" y="362" font-size="21" fill="#000" text-anchor="middle"
+          transform="rotate(-90 100 362)">Large Language Model</text>
+
+    <text x="300" y="82" font-size="21" fill="#000" text-anchor="middle">Next-word Prediction</text>
+
+    <!-- 上向きの流れ -->
+    <path d="M 300 143 L 300 96" stroke="#000" stroke-width="2" fill="none"/>
+    <path d="M 300 86 L 293 100 L 307 100 Z" fill="#000"/>
+
+    <rect x="145" y="145" width="310" height="72" rx="3" fill="#f7f7c8" stroke="#000" stroke-width="2"/>
+    <text x="300" y="189" font-size="22" fill="#000" text-anchor="middle">Transformer Block</text>
+
+    <path d="M 300 300 L 300 228" stroke="#000" stroke-width="2" fill="none"/>
+    <path d="M 300 218 L 293 232 L 307 232 Z" fill="#000"/>
+
+    <!-- 埋め込み列 -->
+    <rect x="160" y="300" width="280" height="88" rx="10" fill="#ffffff" stroke="#000" stroke-width="2"/>
+    <rect x="182" y="320" width="44" height="48" rx="5" fill="#c5d9f1" stroke="#000" stroke-width="1.5"/>
+    <rect x="238" y="320" width="44" height="48" rx="5" fill="#c5d9f1" stroke="#000" stroke-width="1.5"/>
+    <text x="316" y="352" font-size="22" fill="#000" text-anchor="middle">· · ·</text>
+    <rect x="352" y="320" width="44" height="48" rx="5" fill="#c5d9f1" stroke="#000" stroke-width="1.5"/>
+
+    <path d="M 300 480 L 300 399" stroke="#000" stroke-width="2" fill="none"/>
+    <path d="M 300 389 L 293 403 L 307 403 Z" fill="#000"/>
+
+    <rect x="145" y="480" width="310" height="72" rx="3" fill="#f7f7c8" stroke="#000" stroke-width="2"/>
+    <text x="300" y="524" font-size="22" fill="#000" text-anchor="middle">Transformer Block</text>
+
+    <path d="M 300 600 L 300 563" stroke="#000" stroke-width="2" fill="none"/>
+    <path d="M 300 553 L 293 567 L 307 567 Z" fill="#000"/>
+
+    <!-- Token（枠の下へはみ出す） -->
+    <rect x="222" y="618" width="120" height="52" rx="3" fill="#ffffff" stroke="#000" stroke-width="1.5"/>
+    <rect x="212" y="628" width="120" height="52" rx="3" fill="#ffffff" stroke="#000" stroke-width="1.5"/>
+    <rect x="202" y="638" width="120" height="52" rx="3" fill="#ffffff" stroke="#000" stroke-width="2"/>
+    <text x="262" y="672" font-size="21" fill="#000" text-anchor="middle">Token</text>
+  </g>
+
+  <!-- ===== layer 2: 入力 z ===== -->
+  <g id="layer2_input_z">
+    <text x="515" y="235" font-size="25" font-weight="bold" fill="#000" text-anchor="middle">z</text>
+    <rect x="495" y="250" width="42" height="30" fill="#d9e5f5" stroke="#000" stroke-width="1.8"/>
+    <rect x="495" y="280" width="42" height="30" fill="#d9e5f5" stroke="#000" stroke-width="1.8"/>
+    <rect x="495" y="310" width="42" height="30" fill="#d9e5f5" stroke="#000" stroke-width="1.8"/>
+    <rect x="495" y="340" width="42" height="30" fill="#d9e5f5" stroke="#000" stroke-width="1.8"/>
+    <text x="516" y="392" font-size="22" fill="#000" text-anchor="middle">⋮</text>
+    <rect x="495" y="400" width="42" height="30" fill="#d9e5f5" stroke="#000" stroke-width="1.8"/>
+
+    <path d="M 545 340 L 588 340" stroke="#000" stroke-width="2" fill="none"/>
+    <path d="M 598 340 L 584 333 L 584 347 Z" fill="#000"/>
+  </g>
+
+  <!-- ===== layer 3: Sparse Autoencoder の枠 ===== -->
+  <g id="layer3_sae_frame">
+    <rect x="565" y="105" width="520" height="455" rx="4" fill="none" stroke="#000" stroke-width="2" stroke-dasharray="8 6"/>
+    <text x="825" y="82" font-size="21" fill="#000" text-anchor="middle">Sparse Autoencoder</text>
+  </g>
+
+  <!-- ===== layer 4: エンコーダ W_enc ===== -->
+  <g id="layer4_encoder">
+    <polygon points="600,165 700,225 700,455 600,515" fill="#c5d9f1" stroke="#000" stroke-width="2"/>
+    <text x="650" y="348" font-size="23" font-weight="bold" fill="#000" text-anchor="middle">W<tspan font-size="16" dy="7" font-weight="normal">enc</tspan></text>
+
+    <path d="M 706 340 L 722 340" stroke="#000" stroke-width="2" fill="none"/>
+    <path d="M 732 340 L 718 333 L 718 347 Z" fill="#000"/>
+
+    <!-- 中間ベクトル -->
+    <rect x="740" y="262" width="34" height="26" fill="#ffffff" stroke="#000" stroke-width="1.8"/>
+    <rect x="740" y="288" width="34" height="26" fill="#ffffff" stroke="#000" stroke-width="1.8"/>
+    <rect x="740" y="314" width="34" height="26" fill="#ffffff" stroke="#000" stroke-width="1.8"/>
+    <text x="757" y="368" font-size="20" fill="#000" text-anchor="middle">⋮</text>
+    <rect x="740" y="376" width="34" height="26" fill="#ffffff" stroke="#000" stroke-width="1.8"/>
+
+    <path d="M 780 340 L 794 340" stroke="#000" stroke-width="2" fill="none"/>
+    <path d="M 804 340 L 790 333 L 790 347 Z" fill="#000"/>
+  </g>
+
+  <!-- ===== layer 5: 活性化関数 ===== -->
+  <g id="layer5_activation">
+    <rect x="810" y="210" width="52" height="265" rx="3" fill="#f7f7c8" stroke="#000" stroke-width="2"/>
+    <text x="836" y="343" font-size="20" fill="#000" text-anchor="middle"
+          transform="rotate(-90 836 343)">Activation Function</text>
+
+    <path d="M 868 340 L 882 340" stroke="#000" stroke-width="2" fill="none"/>
+    <path d="M 892 340 L 878 333 L 878 347 Z" fill="#000"/>
+  </g>
+
+  <!-- ===== layer 6: 疎な特徴 h(z) ===== -->
+  <g id="layer6_hz">
+    <text x="915" y="245" font-size="22" font-style="italic" fill="#000" text-anchor="middle">h(<tspan font-weight="bold" font-style="normal">z</tspan>)</text>
+    <rect x="898" y="262" width="34" height="26" fill="#ffffff" stroke="#000" stroke-width="1.8"/>
+    <rect x="898" y="288" width="34" height="26" fill="#d9d9d9" stroke="#000" stroke-width="1.8"/>
+    <rect x="898" y="314" width="34" height="26" fill="#ffffff" stroke="#000" stroke-width="1.8"/>
+    <text x="915" y="368" font-size="20" fill="#000" text-anchor="middle">⋮</text>
+    <rect x="898" y="376" width="34" height="26" fill="#ffffff" stroke="#000" stroke-width="1.8"/>
+
+    <path d="M 938 340 L 952 340" stroke="#000" stroke-width="2" fill="none"/>
+    <path d="M 962 340 L 948 333 L 948 347 Z" fill="#000"/>
+  </g>
+
+  <!-- ===== layer 7: デコーダ W_dec と出力 ẑ ===== -->
+  <g id="layer7_decoder">
+    <polygon points="968,225 1068,165 1068,515 968,455" fill="#f5c8c8" stroke="#000" stroke-width="2"/>
+    <text x="1018" y="348" font-size="23" font-weight="bold" fill="#000" text-anchor="middle">W<tspan font-size="16" dy="7" font-weight="normal">dec</tspan></text>
+
+    <path d="M 1074 340 L 1150 340" stroke="#000" stroke-width="2" fill="none"/>
+    <path d="M 1160 340 L 1146 333 L 1146 347 Z" fill="#000"/>
+
+    <text x="1188" y="235" font-size="25" font-weight="bold" fill="#000" text-anchor="middle">z<tspan font-size="20" dy="-12" dx="-13" font-weight="normal">^</tspan></text>
+    <rect x="1168" y="250" width="42" height="30" fill="#d9e5f5" stroke="#000" stroke-width="1.8"/>
+    <rect x="1168" y="280" width="42" height="30" fill="#d9e5f5" stroke="#000" stroke-width="1.8"/>
+    <rect x="1168" y="310" width="42" height="30" fill="#d9e5f5" stroke="#000" stroke-width="1.8"/>
+    <rect x="1168" y="340" width="42" height="30" fill="#d9e5f5" stroke="#000" stroke-width="1.8"/>
+    <text x="1189" y="392" font-size="22" fill="#000" text-anchor="middle">⋮</text>
+    <rect x="1168" y="400" width="42" height="30" fill="#d9e5f5" stroke="#000" stroke-width="1.8"/>
+  </g>
+
+  <!-- ===== layer 8: 損失関数 ===== -->
+  <g id="layer8_loss">
+    <!-- z / ẑ から式へ引き込む線 -->
+    <path d="M 516 440 L 516 690 L 566 690" stroke="#000" stroke-width="1.8" fill="none"/>
+    <path d="M 576 690 L 562 683 L 562 697 Z" fill="#000"/>
+    <path d="M 1189 440 L 1189 690 L 1122 690" stroke="#000" stroke-width="1.8" fill="none"/>
+    <path d="M 1112 690 L 1126 683 L 1126 697 Z" fill="#000"/>
+
+    <text x="600" y="702" font-size="30" fill="#000" font-style="italic">L(<tspan font-weight="bold" font-style="normal">z</tspan>) =</text>
+    <text x="722" y="702" font-size="30" fill="#000">‖<tspan font-weight="bold">z</tspan> − <tspan font-weight="bold">z</tspan><tspan font-size="22" dy="-14" dx="-16">^</tspan><tspan dy="14" dx="4">‖</tspan><tspan font-size="20" dy="-14">2</tspan><tspan font-size="20" dy="28" dx="-13">2</tspan></text>
+    <text x="900" y="702" font-size="30" fill="#000">+ <tspan font-style="italic">α</tspan>‖<tspan font-style="italic">h</tspan>(<tspan font-weight="bold">z</tspan>)‖<tspan font-size="20" dy="10">1</tspan></text>
+
+    <!-- 下線と説明 -->
+    <path d="M 716 722 L 716 734 L 872 734 L 872 722" stroke="#000" stroke-width="1.5" fill="none"/>
+    <text x="794" y="762" font-size="21" fill="#000" text-anchor="middle">Reconstruction</text>
+
+    <path d="M 916 722 L 916 734 L 1096 734 L 1096 722" stroke="#000" stroke-width="1.5" fill="none"/>
+    <text x="1006" y="762" font-size="21" fill="#000" text-anchor="middle">Sparsity</text>
+  </g>
+
+  <!-- ===== layer 9: キャプション ===== -->
+  <g id="layer9_caption">
+    <text x="700" y="815" font-size="23" fill="#000" text-anchor="middle">(a) SAE Framework</text>
+  </g>
+
+</svg>

@@ -1,0 +1,352 @@
+# 論文に載せる実験の宣言的マニフェスト(2026-08-04 作成、Phase B クローズ時点)
+#
+# `reproduce.py` がこれを読んで「一覧表示 / 実行 / 既存結果の検証 / マニフェスト生成」を行う。
+# **論文の主張 1 つにつき 1 エントリ**。散らばっていた run_*.sh の内容をここに集約した
+# (run_*.sh は当時の実行記録として残すが、再現はこのファイルを正とする)。
+#
+# フィールド:
+#   id      : 一意な識別子(reproduce.py --run <id>)
+#   claim   : この実験が支える主張。ここが空のものは論文に載せない
+#   source  : 一次記録(RESEARCH_LOG の日付 / レポートの節)
+#   assets  : この実験から作る図表と生成コマンド(--assets で実行)
+#   runs    : 条件グループのリスト
+#     label    : 表示名
+#     runner   : ours(train.py)/ song(baseline_song.py)/ idol / sae_lingam / script
+#     seeds    : シード列(script では不要)
+#     steps    : 学習ステップ(省略時は config の既定)
+#     args     : runner に追加で渡す引数
+#     variants : {config, tag} の組。結果は <timestamp>_<tag>_s<seed>/ に出る。
+#                既存結果の検出は tag から `*<tag>_s*` を組み立てて行う
+#     cmd      : runner: script のときの実行コマンド(synthetic/ を cwd として実行)
+#     matrix   : cmd 内の {key} を展開する値の組(script 用)
+#
+# 注意: 乱数消費順序に依存するので、再現時も seed とステップ数を変えないこと。
+
+experiments:
+
+  - id: standard
+    claim: "標準プロトコル(tanh 混合・a8_fixed・比 4・50k)で MCC 0.9934、10 seeds 中 7 本が構造を完全復元(SHD=0)"
+    source: "RESEARCH_LOG 2026-07-28 / 2026-08-04、results.html#protocol"
+    assets:
+      - name: "Figure 3 形式の定性図(tanh 混合。10 seeds の中央値 = s44)"
+        cmd: "make_paper_figure.py '../results/synthetic/*a8fixed50k_s44' --out-dir ../results/figures"
+        outputs: ["../results/figures/paper_figure3_20260728_234343_a8fixed50k_s44.png"]
+        paper: figA2_qualitative_standard
+    runs:
+      - label: "GCL-SAE 標準"
+        runner: ours
+        seeds: [44, 45, 46, 47, 48, 49, 50, 51, 52, 53]
+        variants:
+          - {config: paper_min_delta.yaml, tag: a8fixed50k}
+
+  - id: nonlinearity_main
+    claim: "可逆 MLP 混合で、動作範囲(MCC≥0.9 を 10 seeds 中 9 以上)は Song の 1−R²≈10.5% に対し本手法 42.7% と約 4 倍。分離が最大なのは 28.07%(10/10 対 2/10)"
+    source: "RESEARCH_LOG 2026-07-31 / 2026-08-04、results.html#mlp"
+    assets:
+      - name: "主図(MCC / SHD / 成功 seed 数の 3 パネル)"
+        cmd: "make_nonlinearity_figure.py --out ../results/figures"
+        outputs: ["../results/figures/fig_nonlinearity.png", "../results/figures/fig_nonlinearity.pdf"]
+        paper: fig1_nonlinearity
+      - name: "Figure 3 形式の定性図(可逆 MLP 混合 1−R²=28.07%、seed 52)"
+        cmd: "make_paper_figure.py '../results/synthetic/*ours_mlp03_s52' --out-dir ../results/figures"
+        outputs: ["../results/figures/paper_figure3_20260731_022830_ours_mlp03_s52.png"]
+        paper: figA1_qualitative_mlp
+      - name: "本手法 対 Song の並置図(同一データ・同一 seed。本文推奨)"
+        # seed 52 の選定理由: 本手法は B+M 誤差 4 位 / MCC 6 位で両指標とも中位、
+        # Song は B+M 誤差が 10 seeds の中央値・MCC は上位 2 番目。
+        # つまり残るバイアスは**ベースラインに有利な側**にしか働かない。
+        # Song 側の相関行列は songbsp_mlp03_s52 には保存されていないため、
+        # 同一設定で回し直した songcc_mlp03_s52 を使う(MCC 0.9183 / SHD 6 / sum 1.689 が完全一致)。
+        cmd: "make_compare_figure.py --ours '../results/synthetic/*ours_mlp03_s52' --song '../results/synthetic/*songcc_mlp03_s52' --note '1-R^2 = 28.07% (invertible MLP mixing)' --out ../results/figures"
+        outputs: ["../results/figures/compare_ours_song_ours_mlp03_s52.png"]
+        paper: fig2_compare_ours_song
+    runs:
+      - label: "ours(6 水準)"
+        runner: ours
+        seeds: [44, 45, 46, 47, 48, 49, 50, 51, 52, 53]
+        variants:
+          - {config: pmd_mlp01.yaml, tag: ours_mlp01}
+          - {config: pmd_mlp02.yaml, tag: ours_mlp02}
+          - {config: pmd_mlp03.yaml, tag: ours_mlp03}
+          - {config: pmd_mlp05.yaml, tag: ours_mlp05}
+          - {config: pmd_mlp07.yaml, tag: ours_mlp07}
+          - {config: pmd_mlp10.yaml, tag: ours_mlp10}
+      - label: "Song(6 水準、公式既定)"
+        runner: song
+        seeds: [44, 45, 46, 47, 48, 49, 50, 51, 52, 53]
+        variants:
+          - {config: pmd_mlp01.yaml, tag: song_mlp01}
+          - {config: pmd_mlp02.yaml, tag: song_mlp02}
+          - {config: pmd_mlp03.yaml, tag: song_mlp03}
+          - {config: pmd_mlp05.yaml, tag: song_mlp05}
+          - {config: pmd_mlp07.yaml, tag: song_mlp07}
+          - {config: pmd_mlp10.yaml, tag: song_mlp10}
+      - label: "Song(B_sparsity を 1e-3 に揃えた公平版)"
+        runner: song
+        args: ["--b-sparsity", "1e-3"]
+        seeds: [44, 45, 46, 47, 48, 49, 50, 51, 52, 53]
+        variants:
+          - {config: pmd_mlp03.yaml, tag: songbsp_mlp03}
+          - {config: pmd_mlp05.yaml, tag: songbsp_mlp05}
+          - {config: pmd_mlp10.yaml, tag: songbsp_mlp10}
+
+  - id: scale
+    claim: "MCC は次元に頑健(h_dim=8 で 10/10)だが構造の完全復元は h_dim=5 の時点で 0/10。劣化は 3→5 の段差が最大"
+    source: "RESEARCH_LOG 2026-08-04、results.html#scale"
+    assets:
+      - name: "次元ごとの集計表(SHD/エッジで正規化した DoD つき)"
+        cmd: "aggregate.py --title 'スケール実験(50k × 10 seeds)' --group 'h_dim 3=../results/synthetic/*a8fixed50k_s*' --group 'h_dim 5=../results/synthetic/*ours_h5_50k_s*' --group 'h_dim 8=../results/synthetic/*ours_h8_50k_s*' --out ../results/synthetic/summary_scale_hdim"
+        outputs: ["../results/synthetic/summary_scale_hdim.md"]
+        paper: tab1_scale
+    runs:
+      - label: "h_dim=5 / 8(h_dim=3 は standard を流用)"
+        runner: ours
+        seeds: [44, 45, 46, 47, 48, 49, 50, 51, 52, 53]
+        variants:
+          - {config: pmd_h5.yaml, tag: ours_h5_50k}
+          - {config: pmd_h8.yaml, tag: ours_h8_50k}
+
+  - id: overcompleteness
+    claim: "高次元での劣化の主因は過完備度。z_dim/h_dim を 4→2→1 と下げると h_dim=8 の全指標が単調に改善し、比 1 では MCC が Song と同等・構造は有意に上回る"
+    source: "RESEARCH_LOG 2026-08-04、results.html#capacity"
+    assets:
+      - name: "過完備度の集計表"
+        cmd: "aggregate.py --title '過完備度スイープ' --group 'h8 比4=../results/synthetic/*ours_h8nl00_s*' --group 'h8 比2=../results/synthetic/*ours_h8nl00z2_s*' --group 'h8 比1=../results/synthetic/*ours_h8nl00z1_s*' --group 'mlp03 比4=../results/synthetic/*ours_mlp03_s*' --group 'mlp03 比2=../results/synthetic/*ours_mlp03z2_s*' --group 'mlp03 比1=../results/synthetic/*ours_mlp03z1_s*' --out ../results/synthetic/summary_capacity"
+        outputs: ["../results/synthetic/summary_capacity.md"]
+        paper: tab2_overcompleteness
+      - name: "過完備度スイープ(h_dim=5 水準)"
+        cmd: "aggregate.py --title 'h_dim=5 過完備度スイープ' --group '比4=../results/synthetic/*ours_h5_50k_s*' --group '比2=../results/synthetic/*ours_h5z2_s*' --group '比1=../results/synthetic/*ours_h5z1_s*' --out ../results/synthetic/summary_capacity_h5"
+        outputs: ["../results/synthetic/summary_capacity_h5.md"]
+        paper: tab2b_overcompleteness_h5
+    runs:
+      - label: "h_dim=8 線形条件 比 4 / 2 / 1"
+        runner: ours
+        seeds: [44, 45, 46, 47, 48, 49, 50, 51, 52, 53]
+        variants:
+          - {config: pmd_h8_nl00.yaml, tag: ours_h8nl00}
+          - {config: pmd_h8_nl00_z2.yaml, tag: ours_h8nl00z2}
+          - {config: pmd_h8_nl00_z1.yaml, tag: ours_h8nl00z1}
+      - label: "MLP 28.07% 比 4 / 2 / 1"
+        runner: ours
+        seeds: [44, 45, 46, 47, 48, 49, 50, 51, 52, 53]
+        variants:
+          - {config: pmd_mlp03.yaml, tag: ours_mlp03}
+          - {config: pmd_mlp03_z2.yaml, tag: ours_mlp03z2}
+          - {config: pmd_mlp03_z1.yaml, tag: ours_mlp03z1}
+      # 比 4 は scale 実験の ours_h5_50k を流用する(pmd_h5.yaml と同一設定)。
+      - label: "h_dim=5 比 2 / 1(比 4 は scale の ours_h5_50k を流用)"
+        runner: ours
+        seeds: [44, 45, 46, 47, 48, 49, 50, 51, 52, 53]
+        variants:
+          - {config: pmd_h5_z2.yaml, tag: ours_h5z2}
+          - {config: pmd_h5_z1.yaml, tag: ours_h5z1}
+
+  - id: overcompleteness_matched
+    claim: "非線形度を 1-R^2 = 28.07% に揃えると、支配的要因は過完備度ではなく次元(h_dim vs SHD/edge rho=+0.667 対 比 rho=+0.284)。比の効きが有意なのは h_dim=8 のみで、その h_dim=8 は比 1 まで下げても SHD=0 が 0/10。2026-09-04 の「主因は過完備度」を否定する系列"
+    source: "RESEARCH_LOG 2026-09-06"
+    assets:
+      - name: "非線形度を揃えた過完備度スイープ(3 水準 × 比 3)"
+        cmd: "aggregate.py --title '過完備度スイープ(1-R^2 = 28.07% に統一)' --group 'h3 比4=../results/synthetic/*ours_mlp03_s*' --group 'h3 比2=../results/synthetic/*ours_mlp03z2_s*' --group 'h3 比1=../results/synthetic/*ours_mlp03z1_s*' --group 'h5 比4=../results/synthetic/*ours_h5nl28_s*' --group 'h5 比2=../results/synthetic/*ours_h5nl28z2_s*' --group 'h5 比1=../results/synthetic/*ours_h5nl28z1_s*' --group 'h8 比4=../results/synthetic/*ours_h8nl28_s*' --group 'h8 比2=../results/synthetic/*ours_h8nl28z2_s*' --group 'h8 比1=../results/synthetic/*ours_h8nl28z1_s*' --out ../results/synthetic/summary_capacity_matched"
+        outputs: ["../results/synthetic/summary_capacity_matched.md"]
+        paper: tab2c_overcompleteness_matched
+    runs:
+      # h_dim=3 は既存の ours_mlp03 系(slope=0.3、28.069%)をそのまま流用する。
+      # h_dim=8 の比 4 は既存の ours_h8nl28(slope=0.224、28.087%)を流用する。
+      - label: "h_dim=5 比 4 / 2 / 1(MLP 28.078%、slope=0.2732)"
+        runner: ours
+        seeds: [44, 45, 46, 47, 48, 49, 50, 51, 52, 53]
+        variants:
+          - {config: pmd_h5_nl28.yaml, tag: ours_h5nl28}
+          - {config: pmd_h5_nl28_z2.yaml, tag: ours_h5nl28z2}
+          - {config: pmd_h5_nl28_z1.yaml, tag: ours_h5nl28z1}
+      - label: "h_dim=8 比 2 / 1(MLP 28.087%、slope=0.224。比 4 は ours_h8nl28 を流用)"
+        runner: ours
+        seeds: [44, 45, 46, 47, 48, 49, 50, 51, 52, 53]
+        variants:
+          - {config: pmd_h8_nl28_z2.yaml, tag: ours_h8nl28z2}
+          - {config: pmd_h8_nl28_z1.yaml, tag: ours_h8nl28z1}
+
+  - id: encoder_capacity_h8
+    claim: "エンコーダ容量には最適値がある。h_dim=8 で hidden_dim 64->128 は MCC 0.8813->0.9355 / F1 0.719->0.810 と改善するが、256 は 64 より悪い(MCC 0.7208 / F1 0.654)。いずれも SHD=0 は 0/10 で、表現の質を上げても完全復元には届かない。ただし F1 0.810 は同一条件の Song(0.557)を大きく上回るので「全滅」ではない"
+    source: "RESEARCH_LOG 2026-09-08(続報)"
+    assets:
+      - name: "容量スイープ(h_dim=8、hidden_dim 64/128/256)"
+        cmd: "aggregate.py --title 'エンコーダ容量スイープ(h_dim=8, 1-R^2=28.09%)' --group 'hidden 64=../results/synthetic/*ours_h8nl28_s*' --group 'hidden 128=../results/synthetic/*ours_h8hd128_s*' --group 'hidden 256=../results/synthetic/*ours_h8hd256_s*' --out ../results/synthetic/summary_encoder_capacity"
+        outputs: ["../results/synthetic/summary_encoder_capacity.md"]
+        paper: tab8_encoder_capacity
+    runs:
+      # hidden_dim=64 は既存の ours_h8nl28 を流用する。
+      - label: "h_dim=8 hidden_dim 128 / 256(64 は ours_h8nl28 を流用)"
+        runner: ours
+        seeds: [44, 45, 46, 47, 48, 49, 50, 51, 52, 53]
+        variants:
+          - {config: pmd_h8_nl28_hd128.yaml, tag: ours_h8hd128}
+          - {config: pmd_h8_nl28_hd256.yaml, tag: ours_h8hd256}
+
+  - id: scale_x_nonlinearity
+    claim: "h_dim=8 では強い非線形で差が拡大(MCC 0.88 対 0.63)する一方、線形条件では Song が上。適度な非線形性が同定を助ける U 字も実在"
+    source: "RESEARCH_LOG 2026-08-02、results.html#h8nl"
+    assets:
+      - name: "h_dim=8 の非線形性スイープ表"
+        cmd: "aggregate.py --title 'h_dim=8 × 非線形性' --group 'ours 0%=../results/synthetic/*ours_h8nl00_s*' --group 'ours 10.5%=../results/synthetic/*ours_h8nl10_s*' --group 'ours 28.1%=../results/synthetic/*ours_h8nl28_s*' --group 'song 0%=../results/synthetic/*song_h8nl00_s*' --group 'song 10.5%=../results/synthetic/*song_h8nl10_s*' --group 'song 28.1%=../results/synthetic/*song_h8nl28_s*' --out ../results/synthetic/summary_scale_nl"
+        outputs: ["../results/synthetic/summary_scale_nl.md"]
+        paper: tab3_scale_x_nonlinearity
+    runs:
+      - label: "ours(3 水準)"
+        runner: ours
+        seeds: [44, 45, 46, 47, 48, 49, 50, 51, 52, 53]
+        variants:
+          - {config: pmd_h8_nl00.yaml, tag: ours_h8nl00}
+          - {config: pmd_h8_nl10.yaml, tag: ours_h8nl10}
+          - {config: pmd_h8_nl28.yaml, tag: ours_h8nl28}
+      - label: "Song(3 水準)"
+        runner: song
+        seeds: [44, 45, 46, 47, 48, 49, 50, 51, 52, 53]
+        variants:
+          - {config: pmd_h8_nl00.yaml, tag: song_h8nl00}
+          - {config: pmd_h8_nl10.yaml, tag: song_h8nl10}
+          - {config: pmd_h8_nl28.yaml, tag: song_h8nl28}
+
+  - id: negative_sampling
+    claim: "GCL の負例は積分布から引くのが理論的要件。誤ラベル率を上げると MCC のみ有意に悪化(60 runs、ρ=−0.272)。サンプラー切り替えは動作範囲が縮むため不採用"
+    source: "RESEARCH_LOG 2026-08-02 / 2026-08-04、results.html#negsample"
+    assets:
+      - name: "負例分布の実測(積分布からの KL)"
+        cmd: "test_negative_sampling.py"
+      - name: "誤ラベル率スイープの表"
+        cmd: "aggregate.py --title '誤ラベル率スイープ' --group '0.000=../results/synthetic/*ours_mis000_s*' --group '0.030=../results/synthetic/*ours_mis003_s*' --group '0.060=../results/synthetic/*ours_mis006_s*' --group '0.125=../results/synthetic/*ours_mis0125_s*' --group '0.250=../results/synthetic/*ours_mis025_s*' --group '0.500=../results/synthetic/*ours_mis050_s*' --out ../results/synthetic/summary_mislabel"
+        outputs: ["../results/synthetic/summary_mislabel.md"]
+        paper: tabA1_mislabel
+    runs:
+      - label: "誤ラベル率スイープ(6 水準)"
+        runner: ours
+        seeds: [44, 45, 46, 47, 48, 49, 50, 51, 52, 53]
+        variants:
+          - {config: pmd_mis000.yaml, tag: ours_mis000}
+          - {config: pmd_mis003.yaml, tag: ours_mis003}
+          - {config: pmd_mis006.yaml, tag: ours_mis006}
+          - {config: pmd_mis0125.yaml, tag: ours_mis0125}
+          - {config: pmd_mis025.yaml, tag: ours_mis025}
+          - {config: pmd_mis050.yaml, tag: ours_mis050}
+      - label: "素の randperm(tanh 混合 / MLP 2 水準)"
+        runner: ours
+        seeds: [44, 45, 46, 47, 48, 49, 50, 51, 52, 53]
+        variants:
+          - {config: pmd_negnaive.yaml, tag: ours_negnaive50k}
+          - {config: pmd_mlp02_nn.yaml, tag: ours_mlp02nn}
+          - {config: pmd_mlp03_nn.yaml, tag: ours_mlp03nn}
+
+  - id: gcl_ablation
+    claim: "スパース最小性を正しく効かせた条件(1e-3)でも 5/5 seeds で GCL 優位。スパース性と GCL は役割が別"
+    source: "RESEARCH_LOG 2026-07-22、findings.html"
+    assets:
+      - name: "GCL ablation 表"
+        cmd: "aggregate.py --title 'GCL ablation(1e-3, 100k × 5 seeds)' --group 'GCLあり=../results/synthetic/*sp1e3_100k_s*' --group 'GCLなし=../results/synthetic/*nogcl1e3_s*' --out ../results/synthetic/summary_gcl_ablation"
+        outputs: ["../results/synthetic/summary_gcl_ablation.md"]
+        paper: tab4_gcl_ablation
+    runs:
+      - label: "GCL あり / なし(100k × 5 seeds)"
+        runner: ours
+        steps: 100000
+        seeds: [44, 45, 46, 47, 48]
+        variants:
+          - {config: paper_min_delta.yaml, tag: sp1e3_100k}
+          - {config: paper_min_delta_nogcl.yaml, tag: nogcl1e3}
+
+  - id: component_ablation
+    claim: "notears は最悪ケースの抑制に効き、anchor は 5/5 seeds で偽エッジを作る(外す判断が本学習でも支持された)"
+    source: "RESEARCH_LOG 2026-07-26、results.html#ablation"
+    assets:
+      - name: "コンポーネント ablation 表"
+        cmd: "aggregate.py --title 'Phase B ablation(100k × 5 seeds)' --group 'baseline=../results/synthetic/*sp1e3_100k_s*' --group 'notearsなし=../results/synthetic/*nonotears*_s*' --group 'anchorあり=../results/synthetic/*anchor_s*' --out ../results/synthetic/summary_phaseB_ablation"
+        outputs: ["../results/synthetic/summary_phaseB_ablation.md"]
+        paper: tab5_component_ablation
+    runs:
+      - label: "notears なし / anchor 復活(100k × 5 seeds)"
+        runner: ours
+        steps: 100000
+        seeds: [44, 45, 46, 47, 48]
+        variants:
+          - {config: pmd_nonotears.yaml, tag: nonotears}
+          - {config: pmd_anchor.yaml, tag: anchor}
+
+  - id: baselines
+    claim: "二段構え(SAE + 事後 VAR-LiNGAM)は失敗し、同時学習の必要性が示せる。Linear IDOL は Song とは別手法なので付録扱い"
+    source: "RESEARCH_LOG 2026-07-27 / 2026-07-29、results.html#baseline"
+    assets:
+      - name: "ベースライン比較表"
+        cmd: "aggregate.py --title 'ベースライン比較(100k × 5 seeds)' --group 'GCL-SAE=../results/synthetic/*sp1e3_100k_s*' --group 'SAE+VAR-LiNGAM=../results/synthetic/*baseline_sae_lingam_s*' --group 'Linear IDOL(付録)=../results/synthetic/*baseline_linear_idol_s*' --out ../results/synthetic/summary_baselines"
+        outputs: ["../results/synthetic/summary_baselines.md"]
+        paper: tab6_baselines
+    runs:
+      - label: "SAE + 事後 VAR-LiNGAM"
+        runner: sae_lingam
+        steps: 100000
+        seeds: [44, 45, 46, 47, 48]
+        variants:
+          - {config: paper_min_delta.yaml, tag: baseline_sae_lingam}
+      - label: "Linear IDOL(縮退を潰した設定。付録)"
+        runner: idol
+        steps: 100000
+        seeds: [44, 45, 46, 47, 48]
+        variants:
+          - {config: paper_min_delta.yaml, tag: baseline_linear_idol}
+
+  - id: ladder_songdata
+    claim: "原論文が数値を出していない実験の数値化。Song の手法 × Song のプロトコルは MCC 0.9914 だが SHD 中央値 2.0 で、Figure 3 の見た目ほど構造は復元できていない。本手法を同じデータ設定に置くと劣る(= 梯子の段1)が、これはモデル構造の違いによるもので手法の優劣ではない"
+    source: "RESEARCH_LOG 2026-07-29、timeline.html"
+    assets:
+      - name: "梯子表(Song のプロトコル上での両手法)"
+        cmd: "aggregate.py --title '梯子: Song のデータ設定' --group 'ours(段1)=../results/synthetic/*ours_songdata_s*' --group 'Song 公式=../results/synthetic/*song_songdata_s*' --out ../results/synthetic/summary_expA"
+        outputs: ["../results/synthetic/summary_expA.md"]
+        paper: tabA2_ladder_songdata
+    runs:
+      - label: "ours(Song のデータ設定 = 梯子の段1、劣るのが既知)"
+        runner: ours
+        seeds: [44, 45, 46, 47, 48, 49, 50, 51, 52, 53]
+        variants:
+          - {config: repro_song_gcl.yaml, tag: ours_songdata}
+      - label: "Song 公式実装"
+        runner: song
+        seeds: [44, 45, 46, 47, 48, 49, 50, 51, 52, 53]
+        variants:
+          - {config: repro_song.yaml, tag: song_songdata}
+
+  - id: cost
+    claim: "非線形化の代償を払っていない(Song 比 d=256 で 2.30 倍・次元とともに縮む)。Jacobian は次元とバッチの両方に比例し、d=256 で本手法の学習ステップ全体の 1.75 倍の時間・6.08 倍のメモリ"
+    source: "RESEARCH_LOG 2026-08-02 / 2026-08-04、results.html#cost"
+    assets:
+      - name: "計算量図(次元軸)"
+        cmd: "make_cost_figure.py"
+        outputs: ["../results/figures/fig_cost.png", "../results/figures/fig_cost.pdf"]
+        paper: fig3_cost_dim
+      - name: "計算量図(バッチ軸 × CPU/GPU)"
+        cmd: "make_cost_batch_figure.py"
+        outputs: ["../results/figures/fig_cost_batch.png", "../results/figures/fig_cost_batch.pdf"]
+        paper: fig4_cost_batch
+    runs:
+      - label: "次元スイープ(CPU / GPU、参照線はバッチ一致)"
+        runner: script
+        cmd: "measure_cost.py --dims 4,8,16,32,64,128,256 --methods ours,song,jacobian --n-jacobian batch --device {device} --out-name cost_scaling_fairjac_{device}.json"
+        matrix: {device: [cpu, mps]}
+        outputs: ["../results/figures/cost_scaling_fairjac_cpu.json",
+                  "../results/figures/cost_scaling_fairjac_mps.json"]
+      - label: "バッチスイープ(CPU / GPU)"
+        runner: script
+        cmd: "measure_cost.py --batches 128,256,512,1024,2048,4096 --dim 32 --methods ours,song,jacobian,jacobian_full --device {device}"
+        matrix: {device: [cpu, mps]}
+        outputs: ["../results/figures/cost_scaling_batch_cpu.json",
+                  "../results/figures/cost_scaling_batch_mps.json"]
+
+  - id: a8_competitors
+    claim: "原論文の真値は A8 違反で、L0・L1・非巡回性のどれでも排除できない競合解が実在する。a8_fixed では 145 競合すべてが排除される"
+    source: "RESEARCH_LOG 2026-08-02、method.html#a8"
+    assets:
+      - name: "A8 競合解表"
+        cmd: "test_a8_competitor.py --out ../results/synthetic/summary_a8_competitors.md"
+        outputs: ["../results/synthetic/summary_a8_competitors.md"]
+        paper: tab7_a8_competitors
+    runs:
+      - label: "競合解の全列挙"
+        runner: script
+        cmd: "test_a8_competitor.py"
